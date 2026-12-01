@@ -475,6 +475,14 @@ class RunGroupFrozenTable(ui.card):
         self._table.on_selection_change(callback)
         return self
 
+    async def clear_selection(self) -> None:
+        """Deselect every group.
+
+        The callbacks registered with :meth:`on_selection_change` run afterwards.
+        Nothing happens when no group is selected.
+        """
+        await self._table.clear_selection()
+
     async def selected_group_indexes(self) -> Tuple[int, ...]:
         """Return the indexes into :attr:`groups` of the selected rows.
 

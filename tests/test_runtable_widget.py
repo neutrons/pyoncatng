@@ -209,6 +209,20 @@ async def test_runtable_get_selected_rows_reads_client_data(user: User, monkeypa
     assert await grid.get_selected_rows() == selected
 
 
+async def test_runtable_clear_selection_deselects_all_rows(user: User, monkeypatch) -> None:
+    await user.open("/runtable")
+    grid = next(iter(user.find(RunTable).elements))
+
+    calls = []
+
+    async def fake_run_grid_method(name: str):
+        calls.append(name)
+
+    monkeypatch.setattr(grid, "run_grid_method", fake_run_grid_method)
+    assert await grid.clear_selection() is None
+    assert calls == ["deselectAll"]
+
+
 async def test_runtable_bad_key_column_reports_error(user: User) -> None:
     await user.open("/runtable-badkey")
     await user.should_see("error:")
