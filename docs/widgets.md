@@ -270,6 +270,9 @@ async def on_change() -> None:
 table.on_selection_change(on_change)
 ```
 
+Call the async `clear_selection()` to deselect every group, for example from a
+button. The callbacks registered with `on_selection_change` run afterwards.
+
 ```{eval-rst}
 .. autoclass:: pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable
    :members:
@@ -309,6 +312,12 @@ including a reload of the same IPTS. The application is told that the selection
 changed, so what it shows for the selected groups is cleared too. If the IPTS
 field is empty, **Load** only shows a message and leaves the table and the
 selection as they are.
+
+To deselect every group of the current table, for example from a **Clear
+Selection** button, call the async `clear_selection()`. It acts on the table
+that the latest **Load** created, and it does nothing when no group is selected.
+The callbacks registered with `on_selection_change` run afterwards, as they do
+for a change made by the user.
 
 You must be signed in to ONCat first, usually with the [login card](#oncatlogin)
 on the same page. If the runs cannot be loaded, for example because you are not
@@ -362,8 +371,8 @@ for a change made by the user, `args` holds the arguments that the grid sent.
 
 The members that read the table always use the current inner table. They have the
 names and meanings of `RunGroupFrozenTable`: the properties `rows`, `groups`,
-`group_keys`, `grouping_function`, and `group_column`, the async methods `selected_group_indexes()`, `selected_groups()`, and
-`selected_source_rows()`, and the method `rows_for_group()`. Here `rows` holds one
+`group_keys`, `grouping_function`, and `group_column`, the async methods `selected_group_indexes()`, `selected_groups()`,
+`selected_source_rows()`, and `clear_selection()`, and the method `rows_for_group()`. Here `rows` holds one
 read-only row per run, keyed by the display labels and `ID`.
 
 Group indexes and row indexes are valid only until the next **Load**, because new
