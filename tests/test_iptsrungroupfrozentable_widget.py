@@ -394,6 +394,74 @@ async def test_loading_another_ipts_clears_the_selection(user: User, monkeypatch
     assert all(grid is not _inner(user)._table for grid, *_ in grid_calls)
 
 
+def _model_deselect_all(user: User, monkeypatch) -> list:
+    """Model the browser's ``deselectAll``: the grid empties its selection and emits ``selectionChanged``.
+
+    Return the list of grids on which ``deselectAll`` was requested.
+    """
+    deselected: list = []
+
+    async def run_grid_method(grid, name):
+        assert name == "deselectAll"
+        deselected.append(grid)
+        grid.fake_selection = []
+        user.find(RunTable).trigger("selectionChanged")
+
+    monkeypatch.setattr(RunTable, "run_grid_method", run_grid_method)
+    return deselected
+
+
+async def test_clear_selection_acts_on_the_table_of_the_latest_load(user: User, monkeypatch) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    _model_grid_selection(monkeypatch)
+    await _load(widget)
+    first_grid = _inner(user)._table
+    await _load(widget, RUNS_OTHER)
+    second_grid = _inner(user)._table
+    assert second_grid is not first_grid
+
+    deselected = _model_deselect_all(user, monkeypatch)
+    assert await widget.clear_selection() is None
+    assert deselected == [second_grid]
+
+
+async def test_clear_selection_does_not_raise_when_nothing_is_selected(user: User, monkeypatch) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    _model_grid_selection(monkeypatch)
+    deselected = _model_deselect_all(user, monkeypatch)
+
+    await widget.clear_selection()
+    await _load(widget)
+    await widget.clear_selection()
+
+    assert len(deselected) == 2
+    assert await widget.selected_group_indexes() == ()
+
+
+async def test_callbacks_fire_after_a_clear(user: User, monkeypatch) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    _model_grid_selection(monkeypatch)
+    seen: asyncio.Queue = asyncio.Queue()
+
+    async def on_change() -> None:
+        await seen.put(await widget.selected_group_indexes())
+
+    widget.on_selection_change(on_change)
+    await _load(widget)
+    assert await _next(seen) == ()
+    _select(user, [0])
+    assert await _next(seen) == (0,)
+
+    _model_deselect_all(user, monkeypatch)
+    await widget.clear_selection()
+
+    assert await _next(seen) == ()
+    assert seen.empty()
+
+
 async def test_callbacks_fire_after_every_load_and_on_real_events(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
