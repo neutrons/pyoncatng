@@ -12,7 +12,7 @@ import asyncio
 
 import pytest
 from nicegui import context
-from nicegui.events import GenericEventArguments
+from nicegui.events import GenericEventArguments, handle_event
 from nicegui.testing import User
 
 from pyoncatng import by_pv
@@ -395,8 +395,9 @@ async def test_loading_another_ipts_clears_the_selection(user: User, monkeypatch
 
 
 def _model_deselect_all(user: User, monkeypatch) -> list:
-    """Model the browser's ``deselectAll``: the grid empties its selection and emits ``selectionChanged``.
+    """Model the browser's ``deselectAll``, as AG Grid does it.
 
+    The grid empties its selection and emits ``selectionChanged`` on itself only when it held a selection.
     Return the list of grids on which ``deselectAll`` was requested.
     """
     deselected: list = []
@@ -404,8 +405,13 @@ def _model_deselect_all(user: User, monkeypatch) -> list:
     async def run_grid_method(grid, name):
         assert name == "deselectAll"
         deselected.append(grid)
+        changed = bool(getattr(grid, "fake_selection", []))
         grid.fake_selection = []
-        user.find(RunTable).trigger("selectionChanged")
+        if changed:
+            with user.client:
+                for listener in grid._event_listeners.values():
+                    if listener.type == "selectionChanged":
+                        handle_event(listener.handler, GenericEventArguments(sender=grid, client=user.client, args={}))
 
     monkeypatch.setattr(RunTable, "run_grid_method", run_grid_method)
     return deselected
@@ -426,17 +432,21 @@ async def test_clear_selection_acts_on_the_table_of_the_latest_load(user: User, 
     assert deselected == [second_grid]
 
 
-async def test_clear_selection_does_not_raise_when_nothing_is_selected(user: User, monkeypatch) -> None:
+async def test_clear_selection_with_nothing_selected_does_not_raise_or_notify(user: User, monkeypatch) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     _model_grid_selection(monkeypatch)
     deselected = _model_deselect_all(user, monkeypatch)
+    calls: list = []
+    widget.on_selection_change(lambda: calls.append("event"))
 
     await widget.clear_selection()
     await _load(widget)
+    assert len(calls) == 1  # the event that every Load sends
     await widget.clear_selection()
 
     assert len(deselected) == 2
+    assert len(calls) == 1
     assert await widget.selected_group_indexes() == ()
 
 
@@ -446,19 +456,23 @@ async def test_callbacks_fire_after_a_clear(user: User, monkeypatch) -> None:
     _model_grid_selection(monkeypatch)
     seen: asyncio.Queue = asyncio.Queue()
 
-    async def on_change() -> None:
-        await seen.put(await widget.selected_group_indexes())
+    async def on_change(event: GenericEventArguments) -> None:
+        await seen.put({"sender": event.sender, "indexes": await widget.selected_group_indexes()})
 
     widget.on_selection_change(on_change)
     await _load(widget)
-    assert await _next(seen) == ()
+    assert (await _next(seen))["indexes"] == ()
+    await _load(widget, RUNS_OTHER)  # the callback must reach the table of the second Load
+    assert (await _next(seen))["indexes"] == ()
     _select(user, [0])
-    assert await _next(seen) == (0,)
+    assert (await _next(seen))["indexes"] == (0,)
 
     _model_deselect_all(user, monkeypatch)
     await widget.clear_selection()
 
-    assert await _next(seen) == ()
+    cleared = await _next(seen)
+    assert cleared["sender"] is widget
+    assert cleared["indexes"] == ()
     assert seen.empty()
 
 

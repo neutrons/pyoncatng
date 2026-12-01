@@ -101,6 +101,9 @@ async def on_change() -> None:
 table.on_selection_change(on_change)
 ```
 
+Call the async `clear_selection()` to deselect every row, for example from a
+button. The callbacks registered with `on_selection_change` run afterwards.
+
 ```{eval-rst}
 .. autoclass:: pyoncatng.widgets.runtable.RunTable
    :members:
@@ -371,8 +374,9 @@ for a change made by the user, `args` holds the arguments that the grid sent.
 
 The members that read the table always use the current inner table. They have the
 names and meanings of `RunGroupFrozenTable`: the properties `rows`, `groups`,
-`group_keys`, `grouping_function`, and `group_column`, the async methods `selected_group_indexes()`, `selected_groups()`,
-`selected_source_rows()`, and `clear_selection()`, and the method `rows_for_group()`. Here `rows` holds one
+`group_keys`, `grouping_function`, and `group_column`, the async methods
+`selected_group_indexes()`, `selected_groups()`, `selected_source_rows()` and
+`clear_selection()`, and the method `rows_for_group()`. Here `rows` holds one
 read-only row per run, keyed by the display labels and `ID`.
 
 Group indexes and row indexes are valid only until the next **Load**, because new
