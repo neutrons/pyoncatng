@@ -273,6 +273,21 @@ async def test_does_not_expose_data_changing_methods(user: User) -> None:
         assert not hasattr(widget, name), name
 
 
+async def test_clear_selection_deselects_all_groups(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert hasattr(widget, "clear_selection")
+
+    calls = []
+
+    async def fake_run_grid_method(name: str):
+        calls.append(name)
+
+    monkeypatch.setattr(widget._table, "run_grid_method", fake_run_grid_method)
+    assert await widget.clear_selection() is None
+    assert calls == ["deselectAll"]
+
+
 @pytest.mark.parametrize("name", ["rows", "groups", "group_keys", "grouping_function", "group_column", "run_idkey"])
 async def test_properties_are_read_only(user: User, name: str) -> None:
     await user.open("/rungroupfrozentable")

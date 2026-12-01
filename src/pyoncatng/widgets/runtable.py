@@ -167,3 +167,12 @@ class RunTable(ui.aggrid):
         """
         self.on("selectionChanged", callback)
         return self
+
+    async def clear_selection(self) -> None:
+        """Deselect every row.
+
+        The grid reports the change, so the callbacks registered with
+        :meth:`on_selection_change` run afterwards. Nothing happens when no row
+        is selected.
+        """
+        await self.run_grid_method("deselectAll")

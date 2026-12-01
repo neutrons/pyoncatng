@@ -290,6 +290,16 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._table.on_selection_change(self._forward(callback))
         return self
 
+    async def clear_selection(self) -> None:
+        """Deselect every group of the current table.
+
+        The current table is the one that the latest **Load** created. The
+        callbacks registered with :meth:`on_selection_change` run afterwards,
+        because the table reports the change. Nothing happens when no group is
+        selected.
+        """
+        await self._table.clear_selection()
+
     async def selected_group_indexes(self) -> Tuple[int, ...]:
         """Return the indexes into :attr:`groups` of the selected rows."""
         return await self._table.selected_group_indexes()
