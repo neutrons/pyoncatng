@@ -9,8 +9,8 @@ An experiment often has runs the user wants to group according to one (or more) 
 The :doc:`grouped run tables <widgets>` show **one row per group** of related runs
 instead of one row per run. Each row shows the key of the group, the smallest and
 largest run number in the group (``First`` and ``Last``), and the number of runs
-(``Size``). You select groups, and the application then works with all the runs
-of the selected groups.
+(``Size``), unless you choose other :ref:`summary columns <summary-columns>`. You select
+groups, and the application then works with all the runs of the selected groups.
 
 The application decides which runs belong together when it creates the table.
 Two arguments describe the grouping:
@@ -98,9 +98,9 @@ The Group Column and Group Keys
 ``group_column`` is the header of the column that shows the value returned by the grouping function, for instance, ``"Title"``.
 It can be any text, and it does not have to match the variable that
 the function reads. For instance, ``by_pv("Title")`` with ``group_column="Sample"`` is accepted,
-and the column storing the titles is then headed ``Sample``. It cannot be ``First``, ``Last``,
-``Size``, or ``_group_index``, which are reserved because the table uses them itself. The IPTS table does
-not accept ``ID`` either.
+and the column storing the titles is then headed ``Sample``. It cannot be the label of one of the
+:ref:`summary columns <summary-columns>` (``First``, ``Last``, and ``Size`` by default), ``_group_index``, or ``_errors``,
+which the table uses itself. The IPTS table does not accept ``ID`` either.
 
 The table also offers ``group_keys``, the key of each group in the order of the
 rows. ``group_keys[i]`` is the text in the first cell of row ``i``, so you can
@@ -109,6 +109,71 @@ name the selected groups without calling the function again:
 .. code-block:: python
 
    names = [table.group_keys[index] for index in await table.selected_group_indexes()]
+
+.. _summary-columns:
+
+Summary Columns
+===============
+
+By default, the columns that follow the group column are ``First``, ``Last``, and ``Size``. The
+``summary_columns`` argument of the grouped run tables changes them. It is a sequence of
+``(label, function)`` pairs, one per column, in display order:
+
+``label``
+   The header of the column. It must be unique, not empty, and different from ``group_column``, ``_group_index``, and ``_errors``.
+
+``function``
+   A function that receives the rows of **one group** and returns the value to show. The table converts the
+   value to text with ``str()``, so every cell holds text. A value of ``None`` gives a blank cell, as in the
+   group column.
+
+The default is the constant ``DEFAULT_SUMMARY_COLUMNS``:
+
+.. code-block:: python
+
+   from pyoncatng import DEFAULT_SUMMARY_COLUMNS, max_id, min_id
+
+   DEFAULT_SUMMARY_COLUMNS == (("First", min_id()), ("Last", max_id()), ("Size", len))
+
+The functions it contains are:
+
+``min_id()`` and ``max_id()``
+   The smallest and largest run number in the group.
+
+``len``
+   The number of runs in the group.
+
+``value_of_first(key)``
+   The value of ``key`` in the run with the smallest run number of the group. The ``KeyError`` that it raises
+   when that run has no such key is reported like any other failure (see below).
+
+``min_id``, ``max_id``, and ``value_of_first`` read the run number from the key ``"ID"``. If the table
+uses another ``run_idkey``, pass it to them, for example ``min_id("RunNumber")``. A table rejects columns that
+read another key than its own. The IPTS table always uses ``"ID"``.
+
+To show only the group column, pass an empty sequence. Selection works as with any other table:
+
+.. code-block:: python
+
+   table = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title", summary_columns=())
+
+To add a column with a value taken from the runs, for example the title of the first run of each group, add a pair.
+This table keeps the default columns and adds one:
+
+.. code-block:: python
+
+   from pyoncatng import DEFAULT_SUMMARY_COLUMNS, value_of_first
+
+   table = IPTSRunGroupFrozenTable(
+       agent=login.agent,
+       grouping_function=by_pv("Start Time"),
+       group_column="Start Time",
+       summary_columns=(*DEFAULT_SUMMARY_COLUMNS, ("Sequence title", value_of_first("Title"))),
+   )
+
+A function that fails does not stop the table. The cell shows ``ERROR`` in red, and the problem is listed in the
+message area of the IPTS table (the first five problems, then how many more there are), and in the ``errors``
+property of ``RunGroupFrozenTable``.
 
 Blank Groups
 ============
