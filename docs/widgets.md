@@ -183,10 +183,13 @@ columns:
 
 - The group key, such as the run title. This column is always the leftmost one.
   A blank cell means that the runs of the group have no value.
-- `First` and `Last` — the smallest and largest run numbers in the group. The
-  runs in a group are not necessarily consecutive, so the group does not
-  contain every run number between `First` and `Last`.
-- `Size` — the number of runs in the group.
+- By default, `First` and `Last` — the smallest and largest run numbers in the
+  group. The runs in a group are not necessarily consecutive, so the group does
+  not contain every run number between `First` and `Last`.
+- By default, `Size` — the number of runs in the group.
+
+The application can replace these columns with
+{ref}`other summary columns <summary-columns>`.
 
 Select groups to work with their runs: click a row to select it, `Ctrl`/`Cmd` +
 click to add or remove individual rows, and `Shift` + click to select a
@@ -234,15 +237,20 @@ Constructor arguments:
   empty string and any other value goes through `str()`. `by_pv(name)` builds
   the function that groups by the value of one key.
 - `group_column` — the name of the leftmost column, which shows the key of each
-  group. It must be a non-empty string other than `First`, `Last`, `Size`, and
-  `_group_index`.
-- `run_idkey` — the run-dict key holding the run ID, used for the `First` and
-  `Last` columns. Defaults to `"ID"`. Values must be `int`, or `str` values that
-  `int()` accepts; `str` values are cast to `int`.
+  group. It must be a non-empty string that is not the label of a summary column
+  or `_group_index`.
+- `run_idkey` — the run-dict key holding the run ID. Defaults to `"ID"`. Values
+  must be `int`, or `str` values that `int()` accepts; `str` values are cast to
+  `int`.
+- `summary_columns` — the `(label, function)` pairs of the columns that follow
+  the group column; see {ref}`Summary Columns <summary-columns>`. Defaults to
+  `DEFAULT_SUMMARY_COLUMNS`, the `First`, `Last`, and `Size` columns. `None` is
+  not accepted.
 
 The constructor raises `ValueError` if `rows` is empty, `grouping_function` is not
-callable or fails for a run (the message names the run), `group_column` is
-invalid, or a run ID is missing or cannot be converted to `int`.
+callable or fails for a run (the message names the run), `group_column` or
+`summary_columns` is invalid, or a run ID is missing or cannot be converted to
+`int`.
 
 The widget stores **read-only deep copies** of the input rows in `rows`. Each
 row is a read-only mapping (`types.MappingProxyType`), nested dicts are
@@ -253,11 +261,14 @@ tuple of ascending indexes into `rows` per group, ordered by the first
 occurrence of the group's key. `group_keys` is a `tuple[str, ...]` with the key
 of each group, aligned with `groups`: it is the text in the first cell of the
 group's row. `rows`, `groups`, `group_keys`, `grouping_function`, `group_column`,
-and `run_idkey` are read-only properties.
+`run_idkey`, `summary_columns`, and `errors` are read-only properties. `errors`
+is a tuple of messages about summary cells that could not be computed; it is
+empty when nothing went wrong.
 
-The visible columns are `[group_column, "First", "Last", "Size"]`. Each grid row
-also carries an internal `"_group_index"` field, the index of its group in
-`groups`. It is hidden and is not a column.
+The visible columns are the group column followed by the summary columns,
+`[group_column, "First", "Last", "Size"]` by default. Each grid row also carries
+internal `"_group_index"` and `"_errors"` fields. They are hidden and are not
+columns.
 
 Register a callback with `on_selection_change` and read the selection with the
 async accessors `selected_group_indexes()`, `selected_groups()`, and
@@ -347,17 +358,20 @@ Constructor arguments:
   the key of its group; for example `by_pv("Title")`. See
   [`RunGroupFrozenTable`](#grouped-run-table) for how the results are converted.
 - `group_column` — the name of the leftmost column, which shows the key of each
-  group. `ID`, `First`, `Last`, and `Size` are reserved and cannot be used,
-  because the first is the run identifier and the others are columns of the
-  grouped table.
+  group. `ID` is reserved and cannot be used because it is the run identifier,
+  and neither can the label of a summary column.
 - `facility` and `instrument` — default to `"SNS"` and `"USANS"`.
 - `processing_variables` — ordered `(display label, ONCat metadata path)` pairs,
   as in `IPTSTable`. The default labels are `Title`, `Start Time`, and
   `Total Counts`.
+- `summary_columns` — the `(label, function)` pairs of the columns that follow
+  the group column; see {ref}`Summary Columns <summary-columns>`. Defaults to
+  `DEFAULT_SUMMARY_COLUMNS`. The message area lists the summary cells that could
+  not be computed after a **Load**.
 
 The constructor raises `ValueError` if `processing_variables` is malformed,
 contains the label `ID` or a repeated label, `grouping_function` is not callable,
-or `group_column` is empty or a reserved name. An error in the function, such as a
+`group_column` is empty or a reserved name, or `summary_columns` is invalid. An error in the grouping function, such as a
 mistyped label in `by_pv`, is not detected at construction: the first **Load**
 reports it in the message area, naming the row that failed. All
 arguments are fixed for the lifetime of the widget.
