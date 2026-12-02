@@ -86,7 +86,9 @@ def freeze(value: Any) -> Any:
     return value
 
 
-def validate_group_column(group_column: str, labels: Sequence[str] = ("First", "Last", "Size")) -> None:
+def validate_group_column(
+    group_column: str, labels: Sequence[str] = tuple(label for label, _ in DEFAULT_SUMMARY_COLUMNS)
+) -> None:
     """Check the name of the first column.
 
     Parameters
@@ -271,6 +273,7 @@ def build_group_rows(
     groups: Sequence[Group],
     group_keys: Sequence[str],
     group_column: str,
+    *,
     summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Build one visible grid row per group.
@@ -293,7 +296,8 @@ def build_group_rows(
     -------
     tuple of (list of dict, list of str)
         One dict per group, in the order of ``groups``, holding the group key under ``group_column``, the value of
-        each summary column under its label (the result of the function, converted with ``str()``), the hidden
+        each summary column under its label (the result of the function, converted with ``str()``, and blank for
+        ``None``), the hidden
         ``"_group_index"``, and the hidden ``"_errors"``, the labels of the cells that could not be computed. A cell
         whose function raises, or whose result ``str()`` cannot convert, shows ``"ERROR"``. The list holds one
         message per such cell.
@@ -306,7 +310,7 @@ def build_group_rows(
         failed: List[str] = []
         for label, function in summary_columns:
             try:
-                grid_row[label] = str(function(member_rows))
+                grid_row[label] = _as_group_key(function(member_rows))
             except Exception as error:  # noqa: BLE001 - one failing cell must not break the table
                 grid_row[label] = ERROR_TEXT
                 failed.append(label)
@@ -358,18 +362,18 @@ class RunGroupFrozenTable(ui.card):
     group_column : str
         Name of the first column, which shows the key of each group. It must be
         a non-empty string that is neither the label of a summary column nor
-        ``"_group_index"``.
+        ``"_group_index"`` or ``"_errors"``.
     run_idkey : str, optional
         Run-dict key holding the run ID. Values must be ``int``, or ``str``
         values that ``int()`` accepts. Defaults to ``"ID"``.
     summary_columns : Sequence[tuple of (str, Callable)], optional
         Label and function of each column that follows the group column, in
         display order. Each function receives the member rows of one group and
-        returns the value to display, which the table converts with ``str()``.
-        Defaults to ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and
+        returns the value to display, which the table converts with ``str()``,
+        except that ``None`` gives a blank cell. Defaults to ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and
         ``Size`` columns. An empty sequence gives a table with only the group
         column. Labels must be non-empty, unique, and different from
-        ``group_column`` and ``"_group_index"``. Functions built with
+        ``group_column``, ``"_group_index"``, and ``"_errors"``. Functions built with
         :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, or
         :func:`pyoncatng.value_of_first` must use the same ``run_idkey`` as the
         table. A function that raises does not stop the table: its cell shows
@@ -509,7 +513,7 @@ class RunGroupFrozenTable(ui.card):
         # grid never extends past the card's border.
         self.classes("w-full column").style("min-height: 300px")
         grid_rows, self._errors = build_group_rows(
-            self._rows, self._groups, self._group_keys, self._group_column, self._summary_columns
+            self._rows, self._groups, self._group_keys, self._group_column, summary_columns=self._summary_columns
         )
         self._log_errors(grid_rows)
         with self:
@@ -522,7 +526,8 @@ class RunGroupFrozenTable(ui.card):
                 .classes("w-full")
                 .style("flex: 1 1 auto; min-height: 0")
             )
-        # Show in red the cells that could not be computed, as listed by the hidden field of their row.
+        # Show in red the cells that could not be computed, as listed by the hidden field of their row. The edit
+        # in place is safe because the grid has not been sent to the client yet.
         for column_def in self._table.options["columnDefs"]:
             if column_def["field"] != self._group_column:
                 column_def["cellClassRules"] = {"text-negative": f"data.{ERRORS_KEY}.includes(colDef.field)"}
@@ -558,6 +563,19 @@ class RunGroupFrozenTable(ui.card):
     def run_idkey(self) -> str:
         """The run-dict key holding the run ID."""
         return self._run_idkey
+
+    @property
+    def summary_columns(self) -> Tuple[SummaryColumn, ...]:
+        """The ``(label, function)`` pairs of the columns that follow the group column."""
+        return self._summary_columns
+
+    @property
+    def errors(self) -> Tuple[str, ...]:
+        """Messages about problems found while building the table, such as a summary cell that could not be computed.
+
+        Each message names its column and group. The tuple is empty when nothing went wrong.
+        """
+        return tuple(self._errors)
 
     # -- selection ----------------------------------------------------------
 
@@ -650,16 +668,3 @@ class RunGroupFrozenTable(ui.card):
         if not 0 <= group_index < len(self._groups):
             raise IndexError(f"group_index must be in 0 .. {len(self._groups) - 1}, got {group_index}.")
         return tuple(self._rows[row_index] for row_index in self._groups[group_index])
-
-    @property
-    def summary_columns(self) -> Tuple[SummaryColumn, ...]:
-        """The ``(label, function)`` pairs of the columns that follow the group column."""
-        return self._summary_columns
-
-    @property
-    def errors(self) -> Tuple[str, ...]:
-        """Messages about problems found while building the table, such as a summary cell that could not be computed.
-
-        Each message names its column and group. The tuple is empty when nothing went wrong.
-        """
-        return tuple(self._errors)

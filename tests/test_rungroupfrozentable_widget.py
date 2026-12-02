@@ -54,7 +54,7 @@ def _groups(rows, column: str = "Title"):
 def _group_rows(rows, column: str = "Title", summary_columns=DEFAULT_SUMMARY_COLUMNS):
     """Build the grid rows of ``rows`` grouped by the value of ``column``."""
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv(column)))
-    return build_group_rows(rows, groups, group_keys, column, summary_columns)[0]
+    return build_group_rows(rows, groups, group_keys, column, summary_columns=summary_columns)[0]
 
 
 # -- unit tests: grouping -----------------------------------------------------
@@ -157,15 +157,27 @@ def test_group_rows_without_summary_columns_hold_only_the_group_key() -> None:
 
 
 def test_group_rows_convert_any_value_with_str() -> None:
+    (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: 2.5),))
+    assert row["Value"] == "2.5"
+
+
+def test_group_rows_show_a_blank_cell_for_none() -> None:
     (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: None),))
-    assert row["Value"] == "None"
+    assert row["Value"] == ""
+
+
+def test_build_group_rows_takes_the_summary_columns_by_keyword() -> None:
+    rows = [{"ID": 1, "Title": "A"}]
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
+    with pytest.raises(TypeError):
+        build_group_rows(rows, groups, group_keys, "Title", "ID")  # type: ignore[misc]
 
 
 def test_group_rows_show_error_for_a_failing_function_and_report_it() -> None:
     columns = (("Bad", value_of_first("Missing")), ("Size", len))
     rows = [{"ID": 1, "Title": "A"}]
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", columns)
+    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", summary_columns=columns)
     assert group_rows == [{"Title": "A", "Bad": "ERROR", "Size": "1", GROUP_INDEX_KEY: 0, ERRORS_KEY: ["Bad"]}]
     assert errors == ["Column 'Bad', group 'A': KeyError: 'Missing'"]
 
@@ -178,7 +190,7 @@ def test_group_rows_report_a_result_that_str_cannot_convert() -> None:
     columns = (("Bad", lambda _rows: Unprintable()),)
     rows = [{"ID": 1, "Title": "A"}]
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", columns)
+    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", summary_columns=columns)
     assert group_rows[0]["Bad"] == "ERROR"
     assert errors == ["Column 'Bad', group 'A': RuntimeError: no text"]
 
@@ -767,9 +779,7 @@ async def test_failed_cells_are_shown_in_red(user: User) -> None:
     column_defs = widget._table.options["columnDefs"]
     assert "cellClassRules" not in column_defs[0]
     for column_def in column_defs[1:]:
-        assert column_def["cellClassRules"] == {
-            "text-negative": "_errors.includes(colDef.field)".replace("_errors", "data._errors")
-        }
+        assert column_def["cellClassRules"] == {"text-negative": "data._errors.includes(colDef.field)"}
 
 
 async def test_empty_accepts_a_custom_run_idkey(user: User) -> None:
@@ -798,6 +808,8 @@ def test_group_rows_survive_an_exception_whose_text_cannot_be_computed() -> None
 
     rows = [{"ID": 1, "Title": "A"}]
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", (("Bad", fail), ("Size", len)))
+    group_rows, errors = build_group_rows(
+        rows, groups, group_keys, "Title", summary_columns=(("Bad", fail), ("Size", len))
+    )
     assert (group_rows[0]["Bad"], group_rows[0]["Size"]) == ("ERROR", "1")
     assert errors == ["Column 'Bad', group 'A': UnprintableError"]

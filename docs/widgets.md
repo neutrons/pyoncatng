@@ -237,8 +237,8 @@ Constructor arguments:
   empty string and any other value goes through `str()`. `by_pv(name)` builds
   the function that groups by the value of one key.
 - `group_column` — the name of the leftmost column, which shows the key of each
-  group. It must be a non-empty string that is not the label of a summary column
-  or `_group_index`.
+  group. It must be a non-empty string that is not the label of a summary column,
+  `_group_index`, or `_errors`.
 - `run_idkey` — the run-dict key holding the run ID. Defaults to `"ID"`. Values
   must be `int`, or `str` values that `int()` accepts; `str` values are cast to
   `int`.
@@ -359,7 +359,7 @@ Constructor arguments:
   [`RunGroupFrozenTable`](#grouped-run-table) for how the results are converted.
 - `group_column` — the name of the leftmost column, which shows the key of each
   group. `ID` is reserved and cannot be used because it is the run identifier,
-  and neither can the label of a summary column.
+  and neither can the label of a summary column, `_group_index`, or `_errors`.
 - `facility` and `instrument` — default to `"SNS"` and `"USANS"`.
 - `processing_variables` — ordered `(display label, ONCat metadata path)` pairs,
   as in `IPTSTable`. The default labels are `Title`, `Start Time`, and
@@ -371,8 +371,8 @@ Constructor arguments:
 
 The constructor raises `ValueError` if `processing_variables` is malformed,
 contains the label `ID` or a repeated label, `grouping_function` is not callable,
-`group_column` is empty or a reserved name, or `summary_columns` is invalid. An error in the grouping function, such as a
-mistyped label in `by_pv`, is not detected at construction: the first **Load**
+`group_column` is empty or a reserved name, or `summary_columns` is invalid. An
+error in the grouping function, such as a mistyped label in `by_pv`, is not detected at construction: the first **Load**
 reports it in the message area, naming the row that failed. All
 arguments are fixed for the lifetime of the widget.
 

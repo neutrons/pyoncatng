@@ -9,8 +9,8 @@ An experiment often has runs the user wants to group according to one (or more) 
 The :doc:`grouped run tables <widgets>` show **one row per group** of related runs
 instead of one row per run. Each row shows the key of the group, the smallest and
 largest run number in the group (``First`` and ``Last``), and the number of runs
-(``Size``), unless you choose other :ref:`summary columns <summary-columns>`. You select groups, and the application then works with all the runs
-of the selected groups.
+(``Size``), unless you choose other :ref:`summary columns <summary-columns>`. You select
+groups, and the application then works with all the runs of the selected groups.
 
 The application decides which runs belong together when it creates the table.
 Two arguments describe the grouping:
@@ -99,7 +99,7 @@ The Group Column and Group Keys
 It can be any text, and it does not have to match the variable that
 the function reads. For instance, ``by_pv("Title")`` with ``group_column="Sample"`` is accepted,
 and the column storing the titles is then headed ``Sample``. It cannot be the label of one of the
-:ref:`summary columns <summary-columns>` (``First``, ``Last``, and ``Size`` by default) or ``_group_index``,
+:ref:`summary columns <summary-columns>` (``First``, ``Last``, and ``Size`` by default), ``_group_index``, or ``_errors``,
 which the table uses itself. The IPTS table does not accept ``ID`` either.
 
 The table also offers ``group_keys``, the key of each group in the order of the
@@ -120,11 +120,12 @@ By default, the columns that follow the group column are ``First``, ``Last``, an
 ``(label, function)`` pairs, one per column, in display order:
 
 ``label``
-   The header of the column. It must be unique, not empty, and different from ``group_column``.
+   The header of the column. It must be unique, not empty, and different from ``group_column``, ``_group_index``, and ``_errors``.
 
 ``function``
    A function that receives the rows of **one group** and returns the value to show. The table converts the
-   value to text with ``str()``, so every cell holds text.
+   value to text with ``str()``, so every cell holds text. A value of ``None`` gives a blank cell, as in the
+   group column.
 
 The default is the constant ``DEFAULT_SUMMARY_COLUMNS``:
 

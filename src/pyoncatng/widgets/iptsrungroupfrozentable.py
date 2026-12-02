@@ -67,7 +67,7 @@ def _validate_construction(
         Function that returns the group key of a row.
     group_column : str
         Name of the first column. It must not be ``"ID"``, a label of
-        ``summary_columns``, or ``"_group_index"``.
+        ``summary_columns``, ``"_group_index"``, or ``"_errors"``.
     summary_columns : sequence of (str, Callable), optional
         Label and function of each column that follows the group column.
         Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
@@ -83,7 +83,7 @@ def _validate_construction(
         If a pair is malformed, a label is ``"ID"`` or is repeated,
         ``grouping_function`` is not callable, or ``group_column`` is empty, is
         not a string, is ``"ID"``, is a label of ``summary_columns``, or is
-        ``"_group_index"``, or ``summary_columns`` is invalid.
+        ``"_group_index"`` or ``"_errors"``, or ``summary_columns`` is invalid.
     """
     validated = validate_processing_variables(processing_variables)
     validate_grouping_function(grouping_function)
@@ -115,7 +115,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         mistyped column in ``by_pv``, is reported by the first **Load**.
     group_column : str
         Name of the first column, which shows the key of each group.
-        ``"ID"``, ``"_group_index"``, and the labels of ``summary_columns`` are
+        ``"ID"``, ``"_group_index"``, ``"_errors"``, and the labels of ``summary_columns`` are
         reserved and cannot be used.
     facility : str, optional
         Facility passed to ``Run.list``. Defaults to ``"SNS"``.

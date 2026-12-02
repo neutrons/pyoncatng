@@ -817,11 +817,14 @@ async def test_the_message_area_lists_at_most_five_failures(user: User, logged_e
 
 
 async def test_the_next_load_clears_the_failure_messages(user: User, logged_errors) -> None:
-    widget = await _make(user, summary_columns=(("Bad", value_of_first("Title")),))
+    # Fails for the groups whose largest run ID is 130, which are those of ``RUNS``.
+    columns = (("Bad", lambda rows: 10 // (max(row["ID"] for row in rows) - 130)),)
+    widget = await _make(user, summary_columns=columns)
+    widget._agent.run_result = RUNS_OTHER
     widget._input.value = "24703"
     await widget._on_load()
     assert widget._message.text == ""
-    widget._summary_columns = (("Bad", value_of_first("Missing")),)
+    widget._agent.run_result = RUNS
     await widget._on_load()
     assert widget._message.text.startswith("Column 'Bad'")
     widget._agent.run_result = []
