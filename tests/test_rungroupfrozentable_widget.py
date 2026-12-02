@@ -768,3 +768,34 @@ async def test_failed_cells_are_shown_in_red(user: User) -> None:
         assert column_def["cellClassRules"] == {
             "text-negative": "_errors.includes(colDef.field)".replace("_errors", "data._errors")
         }
+
+
+async def test_empty_accepts_a_custom_run_idkey(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable.empty(
+            group_column="Title", run_idkey="Run", summary_columns=(("First", min_id("Run")),)
+        )
+    assert widget.run_idkey == "Run"
+    assert _fields(widget) == ["Title", "First"]
+
+
+async def test_empty_rejects_columns_built_for_another_run_idkey(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user, pytest.raises(ValueError, match="'ID'.*run_idkey='Run'"):
+        RunGroupFrozenTable.empty(group_column="Title", run_idkey="Run")
+
+
+def test_group_rows_survive_an_exception_whose_text_cannot_be_computed() -> None:
+    class UnprintableError(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("no text")
+
+    def fail(_rows):
+        raise UnprintableError()
+
+    rows = [{"ID": 1, "Title": "A"}]
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
+    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", (("Bad", fail), ("Size", len)))
+    assert (group_rows[0]["Bad"], group_rows[0]["Size"]) == ("ERROR", "1")
+    assert errors == ["Column 'Bad', group 'A': UnprintableError"]

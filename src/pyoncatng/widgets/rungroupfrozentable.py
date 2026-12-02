@@ -258,6 +258,14 @@ def build_groups(keys: Sequence[str]) -> Tuple[Tuple[Group, ...], Tuple[str, ...
     return tuple(tuple(members) for members in indexes.values()), tuple(indexes)
 
 
+def _describe(error: Exception) -> str:
+    """Return ``"<type>: <text>"`` for ``error``, or just the type if the text of the error cannot be computed."""
+    try:
+        return f"{type(error).__name__}: {error}"
+    except Exception:  # noqa: BLE001 - an exception whose __str__ raises must not break the table
+        return type(error).__name__
+
+
 def build_group_rows(
     rows: Sequence[Row],
     groups: Sequence[Group],
@@ -302,7 +310,7 @@ def build_group_rows(
             except Exception as error:  # noqa: BLE001 - one failing cell must not break the table
                 grid_row[label] = ERROR_TEXT
                 failed.append(label)
-                errors.append(f"Column {label!r}, group {group_keys[group_index]!r}: {type(error).__name__}: {error}")
+                errors.append(f"Column {label!r}, group {group_keys[group_index]!r}: {_describe(error)}")
         grid_row[GROUP_INDEX_KEY] = group_index
         grid_row[ERRORS_KEY] = failed
         group_rows.append(grid_row)
@@ -429,7 +437,11 @@ class RunGroupFrozenTable(ui.card):
 
     @classmethod
     def empty(
-        cls, *, group_column: str, summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS
+        cls,
+        *,
+        group_column: str,
+        run_idkey: str = DEFAULT_RUN_IDKEY,
+        summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
     ) -> "RunGroupFrozenTable":
         """Create a table that shows the column headers and no rows.
 
@@ -441,6 +453,9 @@ class RunGroupFrozenTable(ui.card):
         ----------
         group_column : str
             Name shown in the first column. It must not be a summary label or a reserved name.
+        run_idkey : str, optional
+            Run-dict key holding the run ID, as in the constructor. Columns built with
+            :func:`pyoncatng.min_id` and the other helpers must use the same key. Defaults to ``"ID"``.
         summary_columns : Sequence[tuple of (str, Callable)], optional
             Label and function of each column that follows the group column, as in the constructor. Only the labels
             are shown. Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
@@ -462,6 +477,7 @@ class RunGroupFrozenTable(ui.card):
             rows=(),
             grouping_function=no_function,
             group_column=group_column,
+            run_idkey=run_idkey,
             summary_columns=summary_columns,
             _allow_empty=True,
         )

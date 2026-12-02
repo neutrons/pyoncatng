@@ -186,7 +186,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._facility = facility
         self._instrument = instrument
         self._processing_variables = processing_variables
-        self._summary_columns = tuple(summary_columns)
+        self._summary_columns = validate_summary_columns(summary_columns, group_column, KEY_COLUMN)
         self._column_spec: List[Tuple[str, Optional[str]]] = [(KEY_COLUMN, None), *processing_variables]
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []

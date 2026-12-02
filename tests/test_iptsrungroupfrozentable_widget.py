@@ -837,3 +837,14 @@ async def test_the_message_area_stays_below_the_table(user: User) -> None:
     assert "no-wrap" in widget._container.classes
     # The container keeps the height of the inner table, so that the message never overlaps the grid.
     assert widget._container._style["min-height"] == "300px"
+
+
+async def test_summary_columns_are_stored_as_validated_tuples(user: User) -> None:
+    pairs = [["Count", len]]
+    widget = await _make(user, summary_columns=pairs)
+    pairs[0][0] = "Title"  # a later change by the caller must not reach the widget
+    assert widget.summary_columns == (("Count", len),)
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert _fields(widget) == ["Title", "Count"]
+    assert widget._message.text == ""
