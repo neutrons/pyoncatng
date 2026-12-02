@@ -33,11 +33,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from nicegui import ui
 
-from pyoncatng.core.grouping import Row, _as_group_key
+from pyoncatng.core.grouping import DEFAULT_RUN_IDKEY, Row, _as_group_key, run_id
 from pyoncatng.widgets.runtable import RunTable
-
-# Default run-dict key holding the run ID, used for the First and Last columns.
-DEFAULT_RUN_IDKEY = "ID"
 
 # Summary columns that follow the group column, in display order.
 SUMMARY_COLUMNS = ["First", "Last", "Size"]
@@ -81,40 +78,6 @@ def freeze(value: Any) -> Any:
     if isinstance(value, (set, frozenset)):
         return frozenset(freeze(item) for item in value)
     return value
-
-
-def run_id(row: Row, run_idkey: str) -> int:
-    """Return the run ID of ``row`` as an ``int``.
-
-    Parameters
-    ----------
-    row : Mapping[str, Any]
-        A run dictionary.
-    run_idkey : str
-        Key of ``row`` holding the run ID.
-
-    Returns
-    -------
-    int
-        ``row[run_idkey]``, cast to ``int`` if it is a ``str``.
-
-    Raises
-    ------
-    ValueError
-        If the key is missing, or the value is neither an ``int`` nor a ``str``
-        that ``int()`` accepts. ``bool`` values are rejected.
-    """
-    if run_idkey not in row:
-        raise ValueError(f"row is missing the run_idkey {run_idkey!r}: {dict(row)!r}.")
-    value = row[run_idkey]
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        try:
-            return int(value)
-        except ValueError:
-            pass
-    raise ValueError(f"run ID {run_idkey!r} must be an int or a str that int() accepts, got {value!r}.")
 
 
 def validate_group_column(group_column: str) -> None:
