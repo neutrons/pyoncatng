@@ -26,6 +26,7 @@ import pyoncat
 from nicegui import ui
 from nicegui.events import GenericEventArguments, handle_event
 
+from pyoncatng.core.grouping import DEFAULT_SUMMARY_COLUMNS
 from pyoncatng.core.runs import list_runs
 from pyoncatng.widgets.iptstable import (
     DEFAULT_PROCESSING_VARIABLES,
@@ -38,9 +39,14 @@ from pyoncatng.widgets.rungroupfrozentable import (
     Group,
     Row,
     RunGroupFrozenTable,
+    SummaryColumn,
     validate_group_column,
     validate_grouping_function,
+    validate_summary_columns,
 )
+
+# Largest number of messages about failed cells that the message area lists; the others are counted.
+MAX_ERROR_LINES = 5
 
 # -- pure helpers (unit-testable without a UI context) -----------------------
 
@@ -49,6 +55,7 @@ def _validate_construction(
     processing_variables: Sequence[ProcessingVariable],
     grouping_function: Callable[[Row], str],
     group_column: str,
+    summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
 ) -> List[ProcessingVariable]:
     """Validate the constructor arguments and return the processing variables.
 
@@ -59,8 +66,11 @@ def _validate_construction(
     grouping_function : Callable[[Mapping[str, Any]], str]
         Function that returns the group key of a row.
     group_column : str
-        Name of the first column. It must not be ``"ID"`` or a name that
-        ``RunGroupFrozenTable`` reserves.
+        Name of the first column. It must not be ``"ID"``, a label of
+        ``summary_columns``, or ``"_group_index"``.
+    summary_columns : sequence of (str, Callable), optional
+        Label and function of each column that follows the group column.
+        Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
 
     Returns
     -------
@@ -72,13 +82,13 @@ def _validate_construction(
     ValueError
         If a pair is malformed, a label is ``"ID"`` or is repeated,
         ``grouping_function`` is not callable, or ``group_column`` is empty, is
-        not a string, is ``"ID"``, or is one of the names that
-        ``RunGroupFrozenTable`` reserves (``"First"``, ``"Last"``, ``"Size"``,
-        and ``"_group_index"``).
+        not a string, is ``"ID"``, is a label of ``summary_columns``, or is
+        ``"_group_index"``, or ``summary_columns`` is invalid.
     """
     validated = validate_processing_variables(processing_variables)
     validate_grouping_function(grouping_function)
-    validate_group_column(group_column)
+    columns = validate_summary_columns(summary_columns, group_column, KEY_COLUMN)
+    validate_group_column(group_column, [label for label, _ in columns])
     if group_column == KEY_COLUMN:
         raise ValueError(f"group_column {group_column!r} is reserved and cannot be used.")
     return validated
@@ -105,8 +115,8 @@ class IPTSRunGroupFrozenTable(ui.card):
         mistyped column in ``by_pv``, is reported by the first **Load**.
     group_column : str
         Name of the first column, which shows the key of each group.
-        ``"ID"``, ``"First"``, ``"Last"``, and ``"Size"`` are reserved and
-        cannot be used.
+        ``"ID"``, ``"_group_index"``, and the labels of ``summary_columns`` are
+        reserved and cannot be used.
     facility : str, optional
         Facility passed to ``Run.list``. Defaults to ``"SNS"``.
     instrument : str, optional
@@ -116,13 +126,25 @@ class IPTSRunGroupFrozenTable(ui.card):
         :class:`~pyoncatng.widgets.iptstable.IPTSTable`. ``ID`` is always added
         as the run identifier and must not be included. Defaults to Title,
         Start Time, and Total Counts.
+    summary_columns : sequence of (str, Callable), optional
+        Label and function of each column that follows the group column, in
+        display order. Each function receives the member rows of one group, with
+        ``ID`` and the columns of ``processing_variables``, and returns the value
+        to display, which is converted with ``str()``. Defaults to
+        ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and ``Size`` columns.
+        An empty sequence gives a table with only the group column. Use
+        :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, and
+        :func:`pyoncatng.value_of_first` to build columns. A function that
+        raises does not stop the table: its cell shows ``"ERROR"`` in red, and
+        the message area lists the problems after the **Load**.
 
     Raises
     ------
     ValueError
         If ``processing_variables`` is malformed, contains the label ``"ID"``
-        or a repeated label, ``grouping_function`` is not callable, or
-        ``group_column`` is empty or a reserved name.
+        or a repeated label, ``grouping_function`` is not callable,
+        ``group_column`` is empty or a reserved name, or ``summary_columns`` is
+        invalid (``None`` is rejected).
 
     Notes
     -----
@@ -151,8 +173,11 @@ class IPTSRunGroupFrozenTable(ui.card):
         facility: str = "SNS",
         instrument: str = "USANS",
         processing_variables: Sequence[ProcessingVariable] = DEFAULT_PROCESSING_VARIABLES,
+        summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
     ) -> None:
-        processing_variables = _validate_construction(processing_variables, grouping_function, group_column)
+        processing_variables = _validate_construction(
+            processing_variables, grouping_function, group_column, summary_columns
+        )
 
         super().__init__()
         self._agent = agent
@@ -161,6 +186,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._facility = facility
         self._instrument = instrument
         self._processing_variables = processing_variables
+        self._summary_columns = tuple(summary_columns)
         self._column_spec: List[Tuple[str, Optional[str]]] = [(KEY_COLUMN, None), *processing_variables]
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []
@@ -181,7 +207,7 @@ class IPTSRunGroupFrozenTable(ui.card):
                 self._input.on("keydown.enter", self._on_load)
                 self._load_button = ui.button("Load", on_click=self._on_load)
             self._container = ui.column().classes("w-full").style("flex: 1 1 auto; min-height: 0")
-            self._message = ui.label("").classes("text-negative")
+            self._message = ui.label("").classes("text-negative").style("white-space: pre-line")
             self._message.set_visibility(False)
         self._replace_table([])
 
@@ -189,6 +215,14 @@ class IPTSRunGroupFrozenTable(ui.card):
         """Show (or clear, when ``text`` is empty) the inline message area."""
         self._message.set_text(text)
         self._message.set_visibility(bool(text))
+
+    def _show_table_errors(self) -> None:
+        """List in the message area the problems that the inner table found, such as cells that failed."""
+        errors = self._table.errors
+        lines = list(errors[:MAX_ERROR_LINES])
+        if len(errors) > MAX_ERROR_LINES:
+            lines.append(f"and {len(errors) - MAX_ERROR_LINES} more.")
+        self._set_message("\n".join(lines))
 
     def _notify(self, callback: Callable[..., Any], args: Any) -> None:
         """Call ``callback`` with an event whose sender is this widget, as NiceGUI does."""
@@ -217,10 +251,15 @@ class IPTSRunGroupFrozenTable(ui.card):
         with self._container:
             if rows:
                 self._table = RunGroupFrozenTable(
-                    rows=rows, grouping_function=self._grouping_function, group_column=self._group_column
+                    rows=rows,
+                    grouping_function=self._grouping_function,
+                    group_column=self._group_column,
+                    summary_columns=self._summary_columns,
                 )
             else:
-                self._table = RunGroupFrozenTable.empty(group_column=self._group_column)
+                self._table = RunGroupFrozenTable.empty(
+                    group_column=self._group_column, summary_columns=self._summary_columns
+                )
             self._table.style("flex: 1 1 auto")
         for callback in self._callbacks:
             self._table.on_selection_change(self._forward(callback))
@@ -256,6 +295,8 @@ class IPTSRunGroupFrozenTable(ui.card):
             self._replace_table(rows)
             if not rows:
                 self._set_message(f"No runs found for {experiment}.")
+            else:
+                self._show_table_errors()
         except Exception as error:  # noqa: BLE001 - surface any failure to the user
             self._replace_table([])
             self._set_message(f"Could not load runs for {experiment}: {error}")
@@ -348,3 +389,8 @@ class IPTSRunGroupFrozenTable(ui.card):
     def group_column(self) -> str:
         """The name of the first column."""
         return self._group_column
+
+    @property
+    def summary_columns(self) -> Tuple[SummaryColumn, ...]:
+        """The ``(label, function)`` pairs of the columns that follow the group column."""
+        return self._summary_columns
