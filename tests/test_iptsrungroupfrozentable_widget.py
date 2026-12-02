@@ -15,10 +15,10 @@ from nicegui import context
 from nicegui.events import GenericEventArguments, handle_event
 from nicegui.testing import User
 
-from pyoncatng import by_pv
-from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable, _validate_construction
+from pyoncatng import DEFAULT_SUMMARY_COLUMNS, by_pv, max_id, min_id, value_of_first
+from pyoncatng.widgets.iptsrungroupfrozentable import MAX_ERROR_LINES, IPTSRunGroupFrozenTable, _validate_construction
 from pyoncatng.widgets.iptstable import DEFAULT_PROCESSING_VARIABLES, IPTSTable
-from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RunGroupFrozenTable
+from pyoncatng.widgets.rungroupfrozentable import ERRORS_KEY, GROUP_INDEX_KEY, RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
 
 TITLE = ("Title", "datafiles.raw.metadata.entry.title")
@@ -138,8 +138,8 @@ async def test_load_groups_the_runs(user: User) -> None:
     assert inner.groups == ((0, 1, 3), (2,))
     assert [row["ID"] for row in inner.rows] == [130, 128, 129, 127]
     assert inner._table.options["rowData"] == [
-        {"Title": "A", "First": "127", "Last": "130", "Size": "3", "_group_index": 0, "_errors": []},
-        {"Title": "B", "First": "129", "Last": "129", "Size": "1", "_group_index": 1, "_errors": []},
+        {"Title": "A", "First": "127", "Last": "130", "Size": "3", "_group_index": 0, ERRORS_KEY: []},
+        {"Title": "B", "First": "129", "Last": "129", "Size": "1", "_group_index": 1, ERRORS_KEY: []},
     ]
 
 
@@ -693,3 +693,137 @@ async def test_callbacks_fire_after_a_failed_load_and_a_load_without_runs(user: 
 
     assert len(events) == 2
     assert all(event.sender is widget and event.args == {} for event in events)
+
+
+# -- summary columns ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("summary_columns", "match"),
+    [
+        (None, "summary_columns"),
+        ((("A", len), ("A", len)), "repeated"),
+        ((("Title", len),), "reserved"),
+        ((("A", 3),), "must be callable"),
+    ],
+)
+def test_bad_summary_columns_are_rejected(summary_columns, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        _validate_construction([TITLE], BY_TITLE, "Title", summary_columns)
+
+
+def test_summary_columns_built_for_another_run_idkey_are_rejected() -> None:
+    with pytest.raises(ValueError, match="'Run'.*run_idkey='ID'"):
+        _validate_construction([TITLE], BY_TITLE, "Title", (("First", min_id("Run")),))
+
+
+def test_group_column_may_be_a_default_label_that_is_not_a_summary_label() -> None:
+    assert _validate_construction([TITLE], BY_TITLE, "Size", (("Count", len),)) == [TITLE]
+
+
+async def _make(user: User, **kwargs) -> IPTSRunGroupFrozenTable:
+    """Create a widget with a fake agent that returns ``RUNS``, with the keyword arguments given."""
+    await user.open("/iptsrungroupfrozentable")
+    agent = _widget(user)._agent
+    agent.run_result = RUNS
+    kwargs.setdefault("group_column", "Title")
+    with user:
+        return IPTSRunGroupFrozenTable(agent=agent, grouping_function=BY_TITLE, **kwargs)
+
+
+def _fields(widget: IPTSRunGroupFrozenTable) -> list:
+    return [column["field"] for column in widget._table._table.options["columnDefs"]]
+
+
+async def test_default_summary_columns_are_exposed(user: User) -> None:
+    widget = await _make(user)
+    assert widget.summary_columns == DEFAULT_SUMMARY_COLUMNS
+    assert _fields(widget) == ["Title", "First", "Last", "Size"]
+
+
+async def test_custom_columns_appear_in_the_empty_and_the_loaded_table(user: User) -> None:
+    columns = (("Count", len), ("Early", min_id()), ("Late", max_id()))
+    widget = await _make(user, summary_columns=columns)
+    assert widget.summary_columns == columns
+    assert _fields(widget) == ["Title", "Count", "Early", "Late"]
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert _fields(widget) == ["Title", "Count", "Early", "Late"]
+    assert widget._table._table.options["rowData"][0] == {
+        "Title": "A",
+        "Count": "3",
+        "Early": "127",
+        "Late": "130",
+        GROUP_INDEX_KEY: 0,
+        ERRORS_KEY: [],
+    }
+
+
+async def test_a_column_can_show_a_value_of_the_first_run(user: User) -> None:
+    widget = await _make(user, summary_columns=(("Sequence title", value_of_first("Title")),))
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert [row["Sequence title"] for row in widget._table._table.options["rowData"]] == ["A", "B"]
+
+
+async def test_no_summary_columns_gives_a_one_column_table(user: User) -> None:
+    widget = await _make(user, summary_columns=())
+    assert _fields(widget) == ["Title"]
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert _fields(widget) == ["Title"]
+    assert widget.group_keys == ("A", "B")
+    assert [row["ID"] for row in widget.rows_for_group(1)] == [129]
+
+
+@pytest.mark.parametrize("summary_columns", [None, (("A", len), ("A", len)), (("Title", len),)])
+async def test_constructor_rejects_bad_summary_columns(user: User, summary_columns) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user, pytest.raises(ValueError):
+        IPTSRunGroupFrozenTable(
+            agent=_widget(user)._agent,
+            grouping_function=BY_TITLE,
+            group_column="Title",
+            summary_columns=summary_columns,
+        )
+
+
+async def test_failed_cells_are_listed_in_the_message_area(user: User, logged_errors) -> None:
+    widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")), ("Size", len)))
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert (
+        widget._message.text
+        == "Column 'Bad', group 'A': KeyError: 'Missing'\nColumn 'Bad', group 'B': KeyError: 'Missing'"
+    )
+    assert widget._message.visible
+    assert [row["Bad"] for row in widget._table._table.options["rowData"]] == ["ERROR", "ERROR"]
+    assert [row["Size"] for row in widget._table._table.options["rowData"]] == ["3", "1"]
+    assert len(logged_errors.records) == 2
+
+
+async def test_the_message_area_lists_at_most_five_failures(user: User, logged_errors) -> None:
+    runs = [{"id": number, "datafiles.raw.metadata.entry.title": f"T{number}"} for number in range(10, 18)]
+    widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")),))
+    widget._agent.run_result = runs
+    widget._input.value = "24703"
+    await widget._on_load()
+    lines = widget._message.text.split("\n")
+    assert len(lines) == MAX_ERROR_LINES + 1
+    assert lines[:MAX_ERROR_LINES] == list(widget._table.errors[:MAX_ERROR_LINES])
+    assert lines[-1] == "and 3 more."
+    assert len(logged_errors.records) == 8
+
+
+async def test_the_next_load_clears_the_failure_messages(user: User, logged_errors) -> None:
+    widget = await _make(user, summary_columns=(("Bad", value_of_first("Title")),))
+    widget._input.value = "24703"
+    await widget._on_load()
+    assert widget._message.text == ""
+    widget._summary_columns = (("Bad", value_of_first("Missing")),)
+    await widget._on_load()
+    assert widget._message.text.startswith("Column 'Bad'")
+    widget._agent.run_result = []
+    await widget._on_load()
+    assert widget._message.text == "No runs found for IPTS-24703."
+    assert len(logged_errors.records) == 2

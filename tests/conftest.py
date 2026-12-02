@@ -4,6 +4,7 @@ import os
 
 import pytest
 from fakes import FakeAgent, RecordedAgent
+from nicegui.testing import User
 
 import pyoncatng.configuration as configuration
 
@@ -49,3 +50,12 @@ def fake_agent(monkeypatch):
 def recorded_agent(monkeypatch):
     """A :class:`RecordedAgent` wired in place of the real agent; ``Run.list`` answers from the recordings."""
     return _patch_build_agent(monkeypatch, RecordedAgent())
+
+
+@pytest.fixture
+def logged_errors(user: User, caplog):  # noqa: ARG001 - ``user`` only fixes the teardown order
+    """Capture ERROR logs of the table and forget them at teardown (the NiceGUI user fixture fails on them)."""
+    with caplog.at_level("ERROR", logger="pyoncatng.widgets.rungroupfrozentable"):
+        yield caplog
+    caplog.get_records("call").clear()
+    caplog.clear()

@@ -617,18 +617,6 @@ async def test_empty_rejects_reserved_group_column(user: User) -> None:
 # -- widget tests: summary columns -------------------------------------------
 
 
-@pytest.fixture
-def logged_errors(user: User, caplog):  # noqa: ARG001 - ``user`` only fixes the teardown order
-    """Capture ERROR logs and forget them at teardown, because the NiceGUI user fixture fails on unexpected ones.
-
-    It depends on ``user`` so that it is torn down first.
-    """
-    with caplog.at_level("ERROR", logger="pyoncatng.widgets.rungroupfrozentable"):
-        yield caplog
-    caplog.get_records("call").clear()
-    caplog.clear()
-
-
 async def _make(user: User, **kwargs) -> RunGroupFrozenTable:
     """Create a widget over ``ROWS`` grouped by ``Title``, with the keyword arguments given."""
     await user.open("/rungroupfrozentable-empty")
