@@ -921,3 +921,36 @@ async def test_load_with_the_default_key_is_shared_with_iptstable(user: User) ->
 
     table = next(iter(user.find(IPTSTable).elements))
     assert table._ipts_input.props["placeholder"] == "24703"
+
+
+async def test_widgets_with_different_keys_keep_separate_numbers(user: User) -> None:
+    def keyed() -> dict:
+        return {widget._ipts_storage_key: widget for widget in user.find(IPTSRunGroupFrozenTable).elements}
+
+    await user.open("/iptsrungroupfrozentable-keyed")
+    widget = keyed()["ipts_a"]
+    widget._agent.run_result = RUNS
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert app.storage.user.get("ipts_a") == "24703"
+    assert app.storage.user.get("ipts_b") is None
+    assert _stored() is None  # the default key is untouched
+    await user.open("/iptsrungroupfrozentable-keyed")
+    assert keyed()["ipts_a"]._ipts_input.props.get("placeholder") == "24703"
+    assert keyed()["ipts_b"]._ipts_input.props.get("placeholder") is None
+
+
+@pytest.mark.usefixtures("storage_unavailable")
+async def test_loads_without_storage(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._agent.run_result = RUNS
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert _inner(user).groups == ((0, 1, 3), (2,))
+    assert widget._message.text == ""
+    assert widget._ipts_input.props.get("placeholder") is None

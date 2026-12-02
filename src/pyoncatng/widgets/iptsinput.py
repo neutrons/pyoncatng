@@ -39,12 +39,18 @@ class IPTSInput(ui.input):
 
     @staticmethod
     def _read(storage_key: str) -> Optional[str]:
-        """Return the stored number, or ``None`` when nothing is stored or storage is unavailable."""
+        """Return the stored number, or ``None`` when nothing valid is stored or storage is unavailable.
+
+        The storage is shared with the host application, so a value that is not a bare IPTS number is ignored.
+        """
         try:
-            return app.storage.user.get(storage_key)
+            stored = app.storage.user.get(storage_key)
         except Exception as error:  # noqa: BLE001 - storage may be unconfigured or have no client context
             logger.debug("IPTS storage unavailable on read: %s", error)
             return None
+        if isinstance(stored, str) and IPTSInput.parse_ipts(stored) == stored:
+            return stored
+        return None
 
     @staticmethod
     def parse_ipts(text: Optional[str]) -> Optional[str]:

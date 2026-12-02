@@ -7,9 +7,9 @@
 ``RunGroupFrozenTable`` with a new instance. The inner table is never changed,
 and it is not public.
 
-The helpers of ``IPTSTable`` (``normalize_ipts``, ``build_projection``, and
-``rows_from_runs``) are reused as they are. Before the first **Load**, for an IPTS
-without runs, and after a failed **Load**, the inner table is created with
+The IPTS text is parsed by :class:`~pyoncatng.widgets.iptsinput.IPTSInput`, and the helpers of
+``IPTSTable`` (``build_projection`` and ``rows_from_runs``) are reused as they are. Before the first
+**Load**, for an IPTS without runs, and after a failed **Load**, the inner table is created with
 :meth:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable.empty`, so it
 always is a ``RunGroupFrozenTable``.
 

@@ -371,3 +371,46 @@ async def test_iptstable_new_widget_shows_the_remembered_number_as_placeholder(u
     await user.open("/iptstable")
 
     assert _widget(user)._ipts_input.props["placeholder"] == "24703"
+
+
+def _keyed_widgets(user: User) -> dict:
+    return {widget._ipts_storage_key: widget for widget in user.find(IPTSTable).elements}
+
+
+async def test_iptstable_widgets_with_different_keys_keep_separate_numbers(user: User) -> None:
+    await user.open("/iptstable-keyed")
+    widget = _keyed_widgets(user)["ipts_a"]
+    widget._agent.run_result = [SAMPLE_RUN]
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert app.storage.user.get("ipts_a") == "24703"
+    assert app.storage.user.get("ipts_b") is None
+    assert _stored() is None  # the default key is untouched
+    await user.open("/iptstable-keyed")
+    widgets = _keyed_widgets(user)
+    assert widgets["ipts_a"]._ipts_input.props.get("placeholder") == "24703"
+    assert widgets["ipts_b"]._ipts_input.props.get("placeholder") is None
+
+
+@pytest.mark.usefixtures("storage_unavailable")
+async def test_iptstable_loads_without_storage(user: User) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._agent.run_result = [SAMPLE_RUN]
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert len(_table(user).options["rowData"]) == 1
+    assert widget._message.text == ""
+    assert widget._ipts_input.props.get("placeholder") is None
+
+
+async def test_iptstable_normalize_ipts_works_through_an_instance(user: User) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+
+    assert widget.normalize_ipts("24703") == "IPTS-24703"
+    assert widget.normalize_ipts("abc") is None

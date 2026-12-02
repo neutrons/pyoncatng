@@ -1,5 +1,6 @@
 """Widget tests of IPTSInput that need a browser session (``app.storage.user``) via NiceGUI's ``user`` simulation."""
 
+import pytest
 from nicegui import app
 from nicegui.testing import User
 
@@ -46,13 +47,8 @@ async def test_inputs_with_different_keys_keep_separate_numbers(user: User) -> N
     assert _placeholder(by_key[IPTSInput.DEFAULT_STORAGE_KEY]) is None
 
 
-async def test_unavailable_storage_gives_no_placeholder_and_does_not_fail(user: User, monkeypatch) -> None:
-
-    def _unavailable(_self):
-        raise RuntimeError("storage unavailable")
-
-    monkeypatch.setattr(type(app.storage), "user", property(_unavailable))
-
+@pytest.mark.usefixtures("storage_unavailable")
+async def test_unavailable_storage_gives_no_placeholder_and_does_not_fail(user: User) -> None:
     await user.open("/iptsinput")
 
     (element,) = _inputs(user)
@@ -68,3 +64,14 @@ async def test_parse_reads_the_typed_value(user: User) -> None:
     assert element.parse() == "24703"
     element.value = "abc"
     assert element.parse() is None
+
+
+@pytest.mark.parametrize("stored", ["abc", "IPTS-1234", "0012", 1234, ["1234"], ""])
+async def test_a_stored_value_that_is_not_a_bare_number_is_ignored(user: User, stored: object) -> None:
+    await user.open("/iptsinput")
+    app.storage.user[IPTSInput.DEFAULT_STORAGE_KEY] = stored
+
+    await user.open("/iptsinput")
+
+    (element,) = _inputs(user)
+    assert _placeholder(element) is None

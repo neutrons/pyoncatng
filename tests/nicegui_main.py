@@ -193,6 +193,21 @@ def iptsrungroupfrozentable_page() -> None:
     IPTSRunGroupFrozenTable(agent=FakeAgent(), grouping_function=by_pv("Title"), group_column="Title")
 
 
+@ui.page("/iptstable-keyed")
+def iptstable_keyed_page() -> None:
+    # Two widgets with different storage keys, to check that they keep separate numbers.
+    IPTSTable(agent=FakeAgent(), ipts_storage_key="ipts_a")
+    IPTSTable(agent=FakeAgent(), ipts_storage_key="ipts_b")
+
+
+@ui.page("/iptsrungroupfrozentable-keyed")
+def iptsrungroupfrozentable_keyed_page() -> None:
+    for key in ("ipts_a", "ipts_b"):
+        IPTSRunGroupFrozenTable(
+            agent=FakeAgent(), grouping_function=by_pv("Title"), group_column="Title", ipts_storage_key=key
+        )
+
+
 @ui.page("/iptstable-recorded")
 def iptstable_recorded_page() -> None:
     # Answers from the recordings in ``tests/data/oncat``; no sign-in is needed.
