@@ -51,10 +51,11 @@ class IPTSInput(ui.input):
         """Return the bare IPTS number in ``text``, or ``None`` when ``text`` is not a valid IPTS number.
 
         Valid text is an integer, optionally prefixed by ``IPTS-`` or ``ipts-``, with surrounding
-        whitespace ignored. ``"1234"`` and ``"IPTS-1234"`` both give ``"1234"``.
+        whitespace ignored. ``"1234"`` and ``"IPTS-1234"`` both give ``"1234"``. Leading zeros are
+        removed, so ``"0038077"`` gives ``"38077"``, and a number that is only zeros is not valid.
         """
         match = _IPTS_PATTERN.fullmatch((text or "").strip())
-        return match.group(1) if match else None
+        return match.group(1).lstrip("0") or None if match else None
 
     @staticmethod
     def normalize_ipts(text: Optional[str]) -> Optional[str]:
