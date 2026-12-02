@@ -18,7 +18,7 @@ from nicegui.testing import User
 from pyoncatng import by_pv
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable, _validate_construction
 from pyoncatng.widgets.iptstable import DEFAULT_PROCESSING_VARIABLES, IPTSTable
-from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RESERVED_GROUP_KEYS, RunGroupFrozenTable
+from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
 
 TITLE = ("Title", "datafiles.raw.metadata.entry.title")
@@ -66,7 +66,7 @@ def test_group_column_id_is_rejected() -> None:
         _validate_construction([TITLE], BY_TITLE, "ID")
 
 
-@pytest.mark.parametrize("group_column", sorted(RESERVED_GROUP_KEYS))
+@pytest.mark.parametrize("group_column", ["First", "Last", "Size", GROUP_INDEX_KEY])
 def test_reserved_group_column_is_rejected(group_column: str) -> None:
     with pytest.raises(ValueError, match="is reserved"):
         _validate_construction([TITLE, (group_column, "datafiles.raw.metadata.entry.other")], BY_TITLE, group_column)
@@ -138,8 +138,8 @@ async def test_load_groups_the_runs(user: User) -> None:
     assert inner.groups == ((0, 1, 3), (2,))
     assert [row["ID"] for row in inner.rows] == [130, 128, 129, 127]
     assert inner._table.options["rowData"] == [
-        {"Title": "A", "First": 127, "Last": 130, "Size": 3, "_group_index": 0},
-        {"Title": "B", "First": 129, "Last": 129, "Size": 1, "_group_index": 1},
+        {"Title": "A", "First": "127", "Last": "130", "Size": "3", "_group_index": 0, "_errors": []},
+        {"Title": "B", "First": "129", "Last": "129", "Size": "1", "_group_index": 1, "_errors": []},
     ]
 
 
