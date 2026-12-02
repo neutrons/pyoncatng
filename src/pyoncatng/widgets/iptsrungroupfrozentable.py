@@ -198,7 +198,10 @@ class IPTSRunGroupFrozenTable(ui.card):
         # Fill the available width and lay children out in a column, as IPTSTable does.
         # The container and the inner table grow to the height that the caller
         # gives the widget (e.g. via ``.style("height: 600px")``).
-        self.classes("w-full column")
+        # ``no-wrap`` keeps the message area below the table: with wrapping, it moves to a
+        # new column to the right of a tall table. The container keeps the 300 px that the
+        # inner table needs, so that the message area never overlaps the grid.
+        self.classes("w-full column no-wrap")
         with self:
             with ui.row().classes("items-center w-full"):
                 ui.label("IPTS:")
@@ -206,7 +209,7 @@ class IPTSRunGroupFrozenTable(ui.card):
                 # Load on click, and also on Enter for convenience.
                 self._input.on("keydown.enter", self._on_load)
                 self._load_button = ui.button("Load", on_click=self._on_load)
-            self._container = ui.column().classes("w-full").style("flex: 1 1 auto; min-height: 0")
+            self._container = ui.column().classes("w-full no-wrap").style("flex: 1 1 auto; min-height: 300px")
             self._message = ui.label("").classes("text-negative").style("white-space: pre-line")
             self._message.set_visibility(False)
         self._replace_table([])

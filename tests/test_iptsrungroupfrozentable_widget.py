@@ -639,7 +639,7 @@ async def test_container_and_inner_table_grow_with_the_widget(user: User) -> Non
     widget = _widget(user)
     # A height set by the caller reaches the grid only if every level of the layout grows.
     assert widget._container._style["flex"] == "1 1 auto"
-    assert widget._container._style["min-height"] == "0"
+    assert widget._container._style["min-height"] == "300px"
     assert _inner(user)._style["flex"] == "1 1 auto"
 
     await _load(widget)
@@ -827,3 +827,13 @@ async def test_the_next_load_clears_the_failure_messages(user: User, logged_erro
     await widget._on_load()
     assert widget._message.text == "No runs found for IPTS-24703."
     assert len(logged_errors.records) == 2
+
+
+async def test_the_message_area_stays_below_the_table(user: User) -> None:
+    # Without ``no-wrap`` a flex column of fixed height moves the message to a new column on the right.
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    assert "no-wrap" in widget.classes
+    assert "no-wrap" in widget._container.classes
+    # The container keeps the height of the inner table, so that the message never overlaps the grid.
+    assert widget._container._style["min-height"] == "300px"
