@@ -12,6 +12,7 @@ Two layers (mirroring ``test_runtable_widget.py``):
 """
 
 import pytest
+from nicegui import app
 from nicegui.testing import User
 
 from pyoncatng.widgets.iptstable import COLUMN_SPEC, IPTSTable, validate_processing_variables
@@ -127,7 +128,7 @@ async def test_iptstable_load_populates_table(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
     widget._agent.run_result = [SAMPLE_RUN]
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -153,7 +154,7 @@ async def test_iptstable_custom_processing_variables(user: User) -> None:
     await user.open("/iptstable-custom")
     widget = _widget(user)
     widget._agent.run_result = [SAMPLE_RUN]
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     column_defs = _table(user).options["columnDefs"]
     assert [column["field"] for column in column_defs] == ["ID", "Title", "Total Counts"]
@@ -199,7 +200,7 @@ async def test_iptstable_empty_result_shows_message(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
     widget._agent.run_result = []
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -210,19 +211,19 @@ async def test_iptstable_empty_result_shows_message(user: User) -> None:
 async def test_iptstable_blank_input_shows_message(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
-    widget._input.value = "   "
+    widget._ipts_input.value = "   "
 
     await widget._on_load()
 
     assert widget._agent.run_calls == 0
-    await user.should_see("Please enter an IPTS number.")
+    await user.should_see("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
 
 
 async def test_iptstable_error_shows_message(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
     widget._agent.run_error = RuntimeError("no session")
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -233,7 +234,7 @@ async def test_iptstable_error_shows_message(user: User) -> None:
 async def test_iptstable_load_button_triggers_fetch(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
-    widget._input.value = "24703"  # run_result defaults to empty
+    widget._ipts_input.value = "24703"  # run_result defaults to empty
 
     user.find("Load").click()
 
@@ -296,10 +297,77 @@ async def test_iptstable_on_selection_change_delegates_and_fires(user: User, mon
 async def test_iptstable_load_is_guarded_while_busy(user: User) -> None:
     await user.open("/iptstable")
     widget = _widget(user)
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     widget._busy = True  # simulate a load already in flight
 
     await widget._on_load()
 
     # The guard short-circuits, so no overlapping fetch is issued.
     assert widget._agent.run_calls == 0
+
+
+# -- remembering the last loaded IPTS number ---------------------------------
+
+
+def _stored() -> object:
+    return app.storage.user.get("ipts_last")
+
+
+@pytest.mark.parametrize("typed", ["38077", "IPTS-38077", "ipts-38077"])
+async def test_iptstable_successful_load_remembers_the_bare_number(user: User, typed: str) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._agent.run_result = [SAMPLE_RUN]
+    widget._ipts_input.value = typed
+
+    await widget._on_load()
+
+    assert _stored() == "38077"
+
+
+async def test_iptstable_load_without_runs_remembers_the_number(user: User) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    await user.should_see("No runs found for IPTS-24703.")
+    assert _stored() == "24703"
+
+
+async def test_iptstable_failed_load_does_not_change_the_remembered_number(user: User) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._ipts_input.remember("11111")
+    widget._agent.run_error = RuntimeError("no session")
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert _stored() == "11111"
+
+
+@pytest.mark.parametrize("typed", ["", "   ", "abc", "IPTS-12x", "IPTS-"])
+async def test_iptstable_invalid_input_makes_no_request_and_stores_nothing(user: User, typed: str) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._ipts_input.remember("11111")
+    widget._ipts_input.value = typed
+
+    await widget._on_load()
+
+    assert widget._agent.run_calls == 0
+    assert _stored() == "11111"
+    await user.should_see("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
+
+
+async def test_iptstable_new_widget_shows_the_remembered_number_as_placeholder(user: User) -> None:
+    await user.open("/iptstable")
+    widget = _widget(user)
+    widget._ipts_input.value = "24703"
+    await widget._on_load()
+
+    await user.open("/iptstable")
+
+    assert _widget(user)._ipts_input.props["placeholder"] == "24703"
