@@ -36,6 +36,9 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
 2. **Load an experiment** — type an IPTS number (e.g. `24703`) and click
    **Load**. The table fills with that experiment's runs, most recent first.
 3. **A bare number is enough** — `24703` is normalized to `IPTS-24703`.
+   Text that is not a number, such as `abc`, shows a message and loads nothing.
+   After a successful **Load**, reload the page: the field suggests the number
+   that you loaded, as its placeholder, instead of `38077`.
 4. **Select runs** — click a row to select it, **Ctrl/Cmd + click** to toggle
    individual rows, and **Shift + click** to select a contiguous range.
 5. **Errors show inline** — a non-existent IPTS number, or loading while
