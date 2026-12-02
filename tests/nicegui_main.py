@@ -10,6 +10,7 @@ from fakes import FakeAgent, RecordedAgent
 from nicegui import ui
 
 from pyoncatng import by_pv
+from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable
 from pyoncatng.widgets.login import OncatLogin
@@ -201,6 +202,18 @@ def iptstable_recorded_page() -> None:
 @ui.page("/iptsrungroupfrozentable-recorded")
 def iptsrungroupfrozentable_recorded_page() -> None:
     IPTSRunGroupFrozenTable(agent=RecordedAgent(), grouping_function=by_pv("Title"), group_column="Title")
+
+
+@ui.page("/iptsinput")
+def iptsinput_page() -> None:
+    IPTSInput()
+
+
+@ui.page("/iptsinput-keyed")
+def iptsinput_keyed_page() -> None:
+    # Two inputs with different keys; the second one is the default key.
+    IPTSInput(storage_key="ipts_other")
+    IPTSInput()
 
 
 if __name__ in {"__main__", "__mp_main__"}:
