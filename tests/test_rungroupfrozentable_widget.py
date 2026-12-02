@@ -612,3 +612,171 @@ async def test_empty_rejects_reserved_group_column(user: User) -> None:
     await user.open("/rungroupfrozentable-empty")
     with user, pytest.raises(ValueError, match="is reserved"):
         RunGroupFrozenTable.empty(group_column="Size")
+
+
+# -- widget tests: summary columns -------------------------------------------
+
+
+@pytest.fixture
+def logged_errors(user: User, caplog):  # noqa: ARG001 - ``user`` only fixes the teardown order
+    """Capture ERROR logs and forget them at teardown, because the NiceGUI user fixture fails on unexpected ones.
+
+    It depends on ``user`` so that it is torn down first.
+    """
+    with caplog.at_level("ERROR", logger="pyoncatng.widgets.rungroupfrozentable"):
+        yield caplog
+    caplog.get_records("call").clear()
+    caplog.clear()
+
+
+async def _make(user: User, **kwargs) -> RunGroupFrozenTable:
+    """Create a widget over ``ROWS`` grouped by ``Title``, with the keyword arguments given."""
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        return RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", **kwargs)
+
+
+def _fields(widget: RunGroupFrozenTable) -> list:
+    return [column["field"] for column in widget._table.options["columnDefs"]]
+
+
+async def test_default_summary_columns_are_exposed(user: User) -> None:
+    widget = await _make(user)
+    assert widget.summary_columns == DEFAULT_SUMMARY_COLUMNS
+    assert widget.errors == ()
+    assert _fields(widget) == ["Title", "First", "Last", "Size"]
+
+
+async def test_custom_columns_appear_in_the_order_given(user: User) -> None:
+    columns = (("Count", len), ("Run", value_of_first("Run")), ("Last", max_id()))
+    widget = await _make(user, summary_columns=columns)
+    assert _fields(widget) == ["Title", "Count", "Run", "Last"]
+    assert widget._table.options["rowData"][0] == {
+        "Title": "A",
+        "Count": "3",
+        "Run": "r123",
+        "Last": "129",
+        GROUP_INDEX_KEY: 0,
+        ERRORS_KEY: [],
+    }
+    assert widget.summary_columns == columns
+
+
+async def test_custom_columns_appear_in_the_empty_table(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable.empty(group_column="Title", summary_columns=(("Count", len), ("Early", min_id())))
+    assert _fields(widget) == ["Title", "Count", "Early"]
+    assert widget._table.options["rowData"] == []
+
+
+async def test_empty_table_can_have_only_the_group_column(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable.empty(group_column="Title", summary_columns=())
+    assert _fields(widget) == ["Title"]
+
+
+async def test_no_summary_columns_gives_a_one_column_table(user: User, monkeypatch) -> None:
+    widget = await _make(user, summary_columns=())
+    assert _fields(widget) == ["Title"]
+    assert [row["Title"] for row in widget._table.options["rowData"]] == ["A", "B"]
+    _stub_selection(monkeypatch, widget, [{"Title": "B", GROUP_INDEX_KEY: 1}])
+    assert await widget.selected_group_indexes() == (1,)
+    assert await widget.selected_groups() == ((2,),)
+    assert [row["Run"] for row in await widget.selected_source_rows()] == ["r125"]
+    assert [row["Run"] for row in widget.rows_for_group(0)] == ["r124", "r129", "r123"]
+
+
+async def test_group_column_may_be_a_default_label_that_is_not_a_summary_label(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Size", summary_columns=(("Count", len),)
+        )
+    assert _fields(widget) == ["Size", "Count"]
+    assert widget._table.options["rowData"][0]["Size"] == "A"
+
+
+@pytest.mark.parametrize(
+    ("summary_columns", "match"),
+    [
+        (None, "summary_columns"),
+        ((("A", len), ("A", len)), "repeated"),
+        ((("Title", len),), "reserved"),
+        ((("_group_index", len),), "reserved"),
+        ((("", len),), "non-empty string"),
+        ((("A", 3),), "must be callable"),
+        (DEFAULT_SUMMARY_COLUMNS, "run_idkey='Run'"),
+    ],
+)
+async def test_constructor_rejects_bad_summary_columns(user: User, summary_columns, match: str) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"Run": 1, "Title": "A"}]
+    with user, pytest.raises(ValueError, match=match):
+        RunGroupFrozenTable(
+            rows=rows,
+            grouping_function=by_pv("Title"),
+            group_column="Title",
+            run_idkey="Run",
+            summary_columns=summary_columns,
+        )
+
+
+@pytest.mark.parametrize(
+    ("summary_columns", "match"),
+    [(None, "summary_columns"), ((("A", len), ("A", len)), "repeated"), ((("Title", len),), "reserved")],
+)
+async def test_empty_rejects_bad_summary_columns(user: User, summary_columns, match: str) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user, pytest.raises(ValueError, match=match):
+        RunGroupFrozenTable.empty(group_column="Title", summary_columns=summary_columns)
+
+
+async def test_custom_run_idkey_works_with_columns_built_for_it(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"Run": 7, "Title": "A"}, {"Run": 3, "Title": "A"}]
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=rows,
+            grouping_function=by_pv("Title"),
+            group_column="Title",
+            run_idkey="Run",
+            summary_columns=(("First", min_id("Run")), ("Last", max_id("Run")), ("Size", len)),
+        )
+    assert widget._table.options["rowData"][0]["First"] == "3"
+    assert widget.errors == ()
+
+
+async def test_a_failing_function_shows_error_and_fills_errors(user: User, logged_errors) -> None:
+    columns = (("Bad", value_of_first("Missing")), ("Size", len))
+    widget = await _make(user, summary_columns=columns)
+    grid = widget._table.options["rowData"]
+    assert [(row["Bad"], row["Size"], row[ERRORS_KEY]) for row in grid] == [
+        ("ERROR", "3", ["Bad"]),
+        ("ERROR", "1", ["Bad"]),
+    ]
+    assert widget.errors == (
+        "Column 'Bad', group 'A': KeyError: 'Missing'",
+        "Column 'Bad', group 'B': KeyError: 'Missing'",
+    )
+    assert [record.getMessage() for record in logged_errors.records] == list(widget.errors)
+
+
+@pytest.mark.usefixtures("logged_errors")
+async def test_errors_is_read_only_and_a_tuple(user: User) -> None:
+    widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")),))
+    assert isinstance(widget.errors, tuple)
+    for name in ("errors", "summary_columns"):
+        with pytest.raises(AttributeError):
+            setattr(widget, name, ())
+
+
+async def test_failed_cells_are_shown_in_red(user: User) -> None:
+    widget = await _make(user)
+    column_defs = widget._table.options["columnDefs"]
+    assert "cellClassRules" not in column_defs[0]
+    for column_def in column_defs[1:]:
+        assert column_def["cellClassRules"] == {
+            "text-negative": "_errors.includes(colDef.field)".replace("_errors", "data._errors")
+        }
