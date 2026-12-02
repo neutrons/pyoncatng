@@ -5,7 +5,7 @@ Unlike the RunTable tutorial (which uses local sample data), this one fetches
 live data, so an ONCat sign-in is required:
 
 1. Click **Connect** on the login card and approve the sign-in in your browser.
-2. Type an IPTS number (e.g. ``24703``) in the field and click **Load**.
+2. Type your IPTS number in the field and click **Load**.
 3. The table fills with that experiment's runs (ID, Title, Start Time, Total
    Counts) for SNS / USANS, most recent first.
 
@@ -32,9 +32,7 @@ def index() -> None:
     """The single tutorial page: a login card above an IPTSTable."""
     with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
         ui.label("pyoncatng IPTSTable demo").classes("text-h5")
-        ui.markdown(
-            "Sign in, then enter an IPTS number (e.g. **24703**) and click **Load** to fetch its runs for SNS / USANS."
-        )
+        ui.markdown("Sign in, then enter your IPTS number and click **Load** to fetch its runs for SNS / USANS.")
         login = OncatLogin(client_id=get_data("login.oncat", "client_id"), orientation="row")
         # The agent is created once and reused; passing it now is fine even though
         # it starts disconnected -- it becomes usable after the sign-in above.
