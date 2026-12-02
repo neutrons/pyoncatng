@@ -5,7 +5,7 @@ Run it with ``pixi run tutorial-iptsrungroupfrozentable`` or
 tutorial, it fetches live data, so an ONCat sign-in is required:
 
 1. Click **Connect** on the login card and approve the sign-in in your browser.
-2. Type an IPTS number (e.g. ``24703``) in the field and click **Load**.
+2. Type your IPTS number in the field and click **Load**.
 3. The top table shows **one row per group** of runs sharing a ``Title``, with
    the group's smallest (``First``) and largest (``Last``) run ID and its ``Size``.
 4. Select groups with a click, **Ctrl/Cmd + click**, **Shift + click**, or the
@@ -44,7 +44,7 @@ def index() -> None:
     with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
         ui.label("pyoncatng IPTSRunGroupFrozenTable demo").classes("text-h5")
         ui.markdown(
-            "Sign in, then enter an IPTS number (e.g. **24703**) and click **Load**. Runs "
+            "Sign in, then enter your IPTS number and click **Load**. Runs "
             "sharing a **Title** are grouped into one row. The source runs of the selected "
             "groups appear in the table below."
         )

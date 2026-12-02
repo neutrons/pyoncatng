@@ -4,6 +4,7 @@ import os
 
 import pytest
 from fakes import FakeAgent, RecordedAgent
+from nicegui import app
 from nicegui.testing import User
 
 import pyoncatng.configuration as configuration
@@ -15,6 +16,16 @@ TEST_CONFIG = os.path.join(os.path.dirname(__file__), "data", "configuration.ini
 def _config_path(monkeypatch):
     """Point the configuration loader at the bundled test INI for every test."""
     monkeypatch.setattr(configuration, "CONFIG_PATH_FILE", TEST_CONFIG)
+
+
+@pytest.fixture
+def storage_unavailable(monkeypatch):
+    """Make ``app.storage.user`` raise, as it does without a ``storage_secret`` or a request context."""
+
+    def _unavailable(_self):
+        raise RuntimeError("storage unavailable")
+
+    monkeypatch.setattr(type(app.storage), "user", property(_unavailable))
 
 
 def _patch_build_agent(monkeypatch, agent):

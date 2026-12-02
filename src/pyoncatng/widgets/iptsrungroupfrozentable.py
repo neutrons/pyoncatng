@@ -7,9 +7,9 @@
 ``RunGroupFrozenTable`` with a new instance. The inner table is never changed,
 and it is not public.
 
-The helpers of ``IPTSTable`` (``normalize_ipts``, ``build_projection``, and
-``rows_from_runs``) are reused as they are. Before the first **Load**, for an IPTS
-without runs, and after a failed **Load**, the inner table is created with
+The IPTS text is parsed by :class:`~pyoncatng.widgets.iptsinput.IPTSInput`, and the helpers of
+``IPTSTable`` (``build_projection`` and ``rows_from_runs``) are reused as they are. Before the first
+**Load**, for an IPTS without runs, and after a failed **Load**, the inner table is created with
 :meth:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable.empty`, so it
 always is a ``RunGroupFrozenTable``.
 
@@ -28,6 +28,7 @@ from nicegui.events import GenericEventArguments, handle_event
 
 from pyoncatng.core.grouping import DEFAULT_SUMMARY_COLUMNS
 from pyoncatng.core.runs import list_runs
+from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.iptstable import (
     DEFAULT_PROCESSING_VARIABLES,
     KEY_COLUMN,
@@ -137,6 +138,9 @@ class IPTSRunGroupFrozenTable(ui.card):
         :func:`pyoncatng.value_of_first` to build columns. A function that
         raises does not stop the table: its cell shows ``"ERROR"`` in red, and
         the message area lists the problems after the **Load**.
+    ipts_storage_key : str, optional
+        Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
+        with the same key share one number. Defaults to ``"ipts_last"``.
 
     Raises
     ------
@@ -150,7 +154,7 @@ class IPTSRunGroupFrozenTable(ui.card):
     -----
     Every **Load** of an IPTS number replaces the inner table, clears the
     selection, and sends each callback registered with :meth:`on_selection_change`
-    a selection-changed event with empty ``args``. A **Load** with an empty IPTS
+    a selection-changed event with empty ``args``. A **Load** with an empty or invalid IPTS
     field only shows a message and changes nothing else. A callback also receives
     an event when the user changes the selection. Every event has this widget as
     its ``sender``, and the inner table is never passed to a callback. Group
@@ -174,6 +178,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         instrument: str = "USANS",
         processing_variables: Sequence[ProcessingVariable] = DEFAULT_PROCESSING_VARIABLES,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
+        ipts_storage_key: str = IPTSInput.DEFAULT_STORAGE_KEY,
     ) -> None:
         processing_variables = _validate_construction(
             processing_variables, grouping_function, group_column, summary_columns
@@ -188,6 +193,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._processing_variables = processing_variables
         self._summary_columns = validate_summary_columns(summary_columns, group_column, KEY_COLUMN)
         self._column_spec: List[Tuple[str, Optional[str]]] = [(KEY_COLUMN, None), *processing_variables]
+        self._ipts_storage_key = ipts_storage_key
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []
         self._build_ui()
@@ -205,9 +211,9 @@ class IPTSRunGroupFrozenTable(ui.card):
         with self:
             with ui.row().classes("items-center w-full"):
                 ui.label("IPTS:")
-                self._input = ui.input(placeholder="e.g. 24703").props("dense")
+                self._ipts_input = IPTSInput(storage_key=self._ipts_storage_key)
                 # Load on click, and also on Enter for convenience.
-                self._input.on("keydown.enter", self._on_load)
+                self._ipts_input.on("keydown.enter", self._on_load)
                 self._load_button = ui.button("Load", on_click=self._on_load)
             self._container = ui.column().classes("w-full no-wrap").style("flex: 1 1 auto; min-height: 300px")
             self._message = ui.label("").classes("text-negative").style("white-space: pre-line")
@@ -278,10 +284,11 @@ class IPTSRunGroupFrozenTable(ui.card):
         if self._busy:
             return
         self._set_message("")
-        experiment = IPTSTable.normalize_ipts(self._input.value)
-        if experiment is None:
-            self._set_message("Please enter an IPTS number.")
+        number = self._ipts_input.parse()
+        if number is None:
+            self._set_message("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
             return
+        experiment = f"IPTS-{number}"
 
         self._busy = True
         self._load_button.set_enabled(False)
@@ -300,6 +307,7 @@ class IPTSRunGroupFrozenTable(ui.card):
                 self._set_message(f"No runs found for {experiment}.")
             else:
                 self._show_table_errors()
+            self._ipts_input.remember(number)
         except Exception as error:  # noqa: BLE001 - surface any failure to the user
             self._replace_table([])
             self._set_message(f"Could not load runs for {experiment}: {error}")

@@ -30,7 +30,7 @@ async def test_iptstable_loads_the_recorded_runs(user: User, typed: str) -> None
     widget = _element(user, IPTSTable)
     # A bare number is accepted in the field. The recorded agent finds runs only for "IPTS-24703", so this also
     # checks that the widget adds the prefix before it calls ONCat.
-    widget._input.value = typed
+    widget._ipts_input.value = typed
 
     await widget._on_load()
 
@@ -44,7 +44,7 @@ async def test_iptstable_loads_the_recorded_runs(user: User, typed: str) -> None
 async def test_iptstable_reports_an_experiment_without_a_recording(user: User) -> None:
     await user.open("/iptstable-recorded")
     widget = _element(user, IPTSTable)
-    widget._input.value = "1"
+    widget._ipts_input.value = "1"
 
     await widget._on_load()
 
@@ -55,7 +55,7 @@ async def test_iptstable_reports_an_experiment_without_a_recording(user: User) -
 async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: User) -> None:
     await user.open("/iptsrungroupfrozentable-recorded")
     widget = _element(user, IPTSRunGroupFrozenTable)
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -75,7 +75,7 @@ async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: U
 async def test_iptsrungroupfrozentable_reports_an_experiment_without_a_recording(user: User) -> None:
     await user.open("/iptsrungroupfrozentable-recorded")
     widget = _element(user, IPTSRunGroupFrozenTable)
-    widget._input.value = "1"
+    widget._ipts_input.value = "1"
 
     await widget._on_load()
 

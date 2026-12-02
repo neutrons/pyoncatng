@@ -34,8 +34,11 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
 
 1. **Sign in** — click **Connect** on the login card and approve the sign-in in
    your browser; the status indicator turns green.
-2. **Load an experiment** — type an IPTS number (e.g. `24703`) and click
-   **Load**. The table fills with one row per `Title`.
+2. **Load an experiment** — type your IPTS number and click
+   **Load**. The table fills with one row per `Title`. Text that is not a
+   number, such as `abc`, shows a message and loads nothing. The field has no
+   placeholder at first. After a successful **Load**, reload the page: the field
+   suggests the number that you loaded, as its placeholder.
 3. **Check the groups** — a group with `Size` greater than 1 holds several runs
    with the same title. `First` and `Last` are its smallest and largest run IDs.
 4. **Select groups** — click a row to select it, **Ctrl/Cmd + click** to toggle

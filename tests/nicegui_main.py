@@ -10,6 +10,7 @@ from fakes import FakeAgent, RecordedAgent
 from nicegui import ui
 
 from pyoncatng import by_pv
+from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable
 from pyoncatng.widgets.login import OncatLogin
@@ -192,6 +193,21 @@ def iptsrungroupfrozentable_page() -> None:
     IPTSRunGroupFrozenTable(agent=FakeAgent(), grouping_function=by_pv("Title"), group_column="Title")
 
 
+@ui.page("/iptstable-keyed")
+def iptstable_keyed_page() -> None:
+    # Two widgets with different storage keys, to check that they keep separate numbers.
+    IPTSTable(agent=FakeAgent(), ipts_storage_key="ipts_a")
+    IPTSTable(agent=FakeAgent(), ipts_storage_key="ipts_b")
+
+
+@ui.page("/iptsrungroupfrozentable-keyed")
+def iptsrungroupfrozentable_keyed_page() -> None:
+    for key in ("ipts_a", "ipts_b"):
+        IPTSRunGroupFrozenTable(
+            agent=FakeAgent(), grouping_function=by_pv("Title"), group_column="Title", ipts_storage_key=key
+        )
+
+
 @ui.page("/iptstable-recorded")
 def iptstable_recorded_page() -> None:
     # Answers from the recordings in ``tests/data/oncat``; no sign-in is needed.
@@ -201,6 +217,18 @@ def iptstable_recorded_page() -> None:
 @ui.page("/iptsrungroupfrozentable-recorded")
 def iptsrungroupfrozentable_recorded_page() -> None:
     IPTSRunGroupFrozenTable(agent=RecordedAgent(), grouping_function=by_pv("Title"), group_column="Title")
+
+
+@ui.page("/iptsinput")
+def iptsinput_page() -> None:
+    IPTSInput()
+
+
+@ui.page("/iptsinput-keyed")
+def iptsinput_keyed_page() -> None:
+    # Two inputs with different keys; the second one is the default key.
+    IPTSInput(storage_key="ipts_other")
+    IPTSInput()
 
 
 if __name__ in {"__main__", "__mp_main__"}:

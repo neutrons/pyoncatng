@@ -21,6 +21,7 @@ import pyoncat
 from nicegui import ui
 
 from pyoncatng.core.runs import list_runs
+from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.runtable import RunTable
 
 # Ordered ``(display column, run path)`` pairs backing the table. A ``None`` path
@@ -122,6 +123,9 @@ class IPTSTable(ui.card):
         included here. Each pair must contain non-empty strings, and labels
         must be unique. Leading and trailing whitespace is removed from each
         label and path. Defaults to Title, Start Time, and Total Counts.
+    ipts_storage_key : str, optional
+        Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
+        with the same key share one number. Defaults to ``"ipts_last"``.
 
     Example
     -------
@@ -145,6 +149,7 @@ class IPTSTable(ui.card):
         facility: str = "SNS",
         instrument: str = "USANS",
         processing_variables: Sequence[ProcessingVariable] = DEFAULT_PROCESSING_VARIABLES,
+        ipts_storage_key: str = IPTSInput.DEFAULT_STORAGE_KEY,
     ) -> None:
         processing_variables = validate_processing_variables(processing_variables)
 
@@ -157,26 +162,14 @@ class IPTSTable(ui.card):
             (KEY_COLUMN, None),
             *self._processing_variables,
         ]
+        self._ipts_storage_key = ipts_storage_key
         self._busy = False
         self._build_ui()
 
     # -- pure helpers (unit-testable without a UI context) ------------------
 
-    @staticmethod
-    def normalize_ipts(text: Optional[str]) -> Optional[str]:
-        """Normalize field input to an ``IPTS-<n>`` identifier.
-
-        A bare number (``"24703"``) gains the ``IPTS-`` prefix; an already
-        prefixed value (any case) is preserved. Returns ``None`` when ``text``
-        has no usable content.
-        """
-        value = (text or "").strip()
-        if not value:
-            return None
-        if value.upper().startswith("IPTS-"):
-            suffix = value.split("-", 1)[1].strip()
-            return f"IPTS-{suffix}" if suffix else None
-        return f"IPTS-{value}"
+    # Kept for existing callers; the rule lives in ``IPTSInput``.
+    normalize_ipts = staticmethod(IPTSInput.normalize_ipts)
 
     @staticmethod
     def column_names(spec: ColumnSpec = COLUMN_SPEC) -> List[str]:
@@ -213,9 +206,9 @@ class IPTSTable(ui.card):
         with self:
             with ui.row().classes("items-center w-full"):
                 ui.label("IPTS:")
-                self._input = ui.input(placeholder="e.g. 24703").props("dense")
+                self._ipts_input = IPTSInput(storage_key=self._ipts_storage_key)
                 # Load on click, and also on Enter for convenience.
-                self._input.on("keydown.enter", self._on_load)
+                self._ipts_input.on("keydown.enter", self._on_load)
                 self._load_button = ui.button("Load", on_click=self._on_load)
             self._table = (
                 RunTable(
@@ -243,10 +236,11 @@ class IPTSTable(ui.card):
         if self._busy:
             return
         self._set_message("")
-        experiment = self.normalize_ipts(self._input.value)
-        if experiment is None:
-            self._set_message("Please enter an IPTS number.")
+        number = self._ipts_input.parse()
+        if number is None:
+            self._set_message("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
             return
+        experiment = f"IPTS-{number}"
 
         self._busy = True
         self._load_button.set_enabled(False)
@@ -263,6 +257,7 @@ class IPTSTable(ui.card):
             self._table.set_rows(rows)
             if not rows:
                 self._set_message(f"No runs found for {experiment}.")
+            self._ipts_input.remember(number)
         except Exception as error:  # noqa: BLE001 - surface any failure to the user
             self._table.set_rows([])
             self._set_message(f"Could not load runs for {experiment}: {error}")

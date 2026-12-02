@@ -126,6 +126,14 @@ number, either as a bare number such as `24703` or as `IPTS-24703`, and click
 **Load** or press `Enter`. The table then shows one row per run, most recent
 first, with the run `ID` in the leftmost column.
 
+The field suggests the IPTS number that you loaded last as its grey placeholder text.
+The field shows no suggestion before you have loaded one. The number is remembered per
+browser after every successful **Load**, including a **Load** that finds no runs,
+and the placeholder shows it the next time you open the page. Enter the
+number as digits, for example `1234`, `IPTS-1234`, or `ipts-1234`; any other
+text shows a message and changes nothing. The browser keeps the number only
+if the application sets a `storage_secret` in `ui.run`.
+
 You must be signed in to ONCat first, usually with the [login card](#oncatlogin)
 on the same page. If the runs cannot be loaded, for example because you are not
 signed in or the IPTS number does not exist, a message appears below the table.
@@ -137,7 +145,9 @@ Select, reorder, and browse the rows as in the [run table](#run-table).
 `IPTSTable` is a `ui.card` that composes an IPTS input and a **Load** button
 over a [`RunTable`](#run-table). It fetches the experiment's runs from ONCat for
 a fixed facility and instrument (`"SNS"` and `"USANS"` by default) and normalizes
-a bare number such as `24703` to `IPTS-24703`. The default columns are `ID`,
+a bare number such as `24703` to `IPTS-24703`. Pass `ipts_storage_key` to choose
+the key under which the last loaded number is remembered; it defaults to
+`"ipts_last"`, and widgets that use the same key share one number. The default columns are `ID`,
 `Title`, `Start Time`, and `Total Counts`. The `ID` column is always first. Pass
 ordered `(display label, ONCat metadata path)` pairs through
 `processing_variables` to choose the remaining columns; for example:
@@ -338,6 +348,14 @@ on the same page. If the runs cannot be loaded, for example because you are not
 signed in or the IPTS number does not exist, a message appears below an empty
 table. The same happens if the IPTS has no runs.
 
+The IPTS field suggests the IPTS number that you loaded last as its grey placeholder text.
+The field shows no suggestion before you have loaded one. The number is remembered per
+browser after every successful **Load**, including a **Load** that finds no runs,
+and the placeholder shows it the next time you open the page. Enter the
+number as digits, for example `1234`, `IPTS-1234`, or `ipts-1234`; any other
+text shows a message and changes nothing. The browser keeps the number only
+if the application sets a `storage_secret` in `ui.run`.
+
 ### Implementation Details
 
 `IPTSRunGroupFrozenTable` is a `ui.card` that composes an IPTS input and a
@@ -345,8 +363,8 @@ table. The same happens if the IPTS has no runs.
 [`IPTSTable`](#ipts-run-table) composes them with a `RunTable`. Each **Load**
 fetches the complete run list of the experiment and replaces the inner
 `RunGroupFrozenTable` with a new instance. The inner table is never changed, and
-it is not public. The helpers of `IPTSTable` (`normalize_ipts`,
-`build_projection`, and `rows_from_runs`) are reused as they are, so the facility,
+it is not public. The helpers of `IPTSTable` (`build_projection` and
+`rows_from_runs`) are reused as they are, so the facility,
 the instrument, the sort order, and the messages match `IPTSTable`.
 
 Constructor arguments:
@@ -364,6 +382,8 @@ Constructor arguments:
 - `processing_variables` — ordered `(display label, ONCat metadata path)` pairs,
   as in `IPTSTable`. The default labels are `Title`, `Start Time`, and
   `Total Counts`.
+- `ipts_storage_key` — the key under which the last loaded IPTS number is
+  remembered, as in `IPTSTable`. Defaults to `"ipts_last"`.
 - `summary_columns` — the `(label, function)` pairs of the columns that follow
   the group column; see {ref}`Summary Columns <summary-columns>`. Defaults to
   `DEFAULT_SUMMARY_COLUMNS`. The message area lists the summary cells that could
