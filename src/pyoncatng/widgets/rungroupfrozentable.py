@@ -482,6 +482,25 @@ class RunGroupFrozenTable(ui.card):
             _allow_empty=True,
         )
 
+    def _log_errors(self, grid_rows: Sequence[Mapping[str, Any]]) -> None:
+        """Log one record per column that has failed cells, with the count and the first message.
+
+        ``errors`` keeps one message per failed cell, so a column that fails for every group of a large IPTS does not
+        flood the log.
+        """
+        for label, _ in self._summary_columns:
+            failed = sum(label in row[ERRORS_KEY] for row in grid_rows)
+            if failed:
+                prefix = f"Column {label!r}, "
+                first = next(message for message in self._errors if message.startswith(prefix))
+                logger.error(
+                    "Column %r: %d of %d groups could not be computed. First: %s",
+                    label,
+                    failed,
+                    len(grid_rows),
+                    first.removeprefix(prefix),
+                )
+
     def _build_ui(self) -> None:
         # Fill the available width and lay the table out in a column so it grows
         # to whatever height the caller gives the widget (e.g. via
@@ -492,8 +511,7 @@ class RunGroupFrozenTable(ui.card):
         grid_rows, self._errors = build_group_rows(
             self._rows, self._groups, self._group_keys, self._group_column, self._summary_columns
         )
-        for message in self._errors:
-            logger.error(message)
+        self._log_errors(grid_rows)
         with self:
             self._table = (
                 RunTable(

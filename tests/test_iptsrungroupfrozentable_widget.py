@@ -799,7 +799,7 @@ async def test_failed_cells_are_listed_in_the_message_area(user: User, logged_er
     assert widget._message.visible
     assert [row["Bad"] for row in widget._table._table.options["rowData"]] == ["ERROR", "ERROR"]
     assert [row["Size"] for row in widget._table._table.options["rowData"]] == ["3", "1"]
-    assert len(logged_errors.records) == 2
+    assert len(logged_errors.records) == 1
 
 
 async def test_the_message_area_lists_at_most_five_failures(user: User, logged_errors) -> None:
@@ -812,7 +812,8 @@ async def test_the_message_area_lists_at_most_five_failures(user: User, logged_e
     assert len(lines) == MAX_ERROR_LINES + 1
     assert lines[:MAX_ERROR_LINES] == list(widget._table.errors[:MAX_ERROR_LINES])
     assert lines[-1] == "and 3 more."
-    assert len(logged_errors.records) == 8
+    assert len(logged_errors.records) == 1
+    assert "8 of 8 groups" in logged_errors.records[0].getMessage()
 
 
 async def test_the_next_load_clears_the_failure_messages(user: User, logged_errors) -> None:
@@ -826,7 +827,7 @@ async def test_the_next_load_clears_the_failure_messages(user: User, logged_erro
     widget._agent.run_result = []
     await widget._on_load()
     assert widget._message.text == "No runs found for IPTS-24703."
-    assert len(logged_errors.records) == 2
+    assert len(logged_errors.records) == 1
 
 
 async def test_the_message_area_stays_below_the_table(user: User) -> None:

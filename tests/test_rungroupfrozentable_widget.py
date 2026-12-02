@@ -748,7 +748,9 @@ async def test_a_failing_function_shows_error_and_fills_errors(user: User, logge
         "Column 'Bad', group 'A': KeyError: 'Missing'",
         "Column 'Bad', group 'B': KeyError: 'Missing'",
     )
-    assert [record.getMessage() for record in logged_errors.records] == list(widget.errors)
+    assert [record.getMessage() for record in logged_errors.records] == [
+        "Column 'Bad': 2 of 2 groups could not be computed. First: group 'A': KeyError: 'Missing'"
+    ]
 
 
 @pytest.mark.usefixtures("logged_errors")
