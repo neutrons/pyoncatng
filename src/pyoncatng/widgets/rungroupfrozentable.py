@@ -2,7 +2,8 @@
 
 ``RunGroupFrozenTable`` groups run dictionaries by the value of a grouping
 function of each row and displays one summary row per group, with the columns
-``[group_column, "First", "Last", "Size"]``. It is a :class:`nicegui.ui.card` that holds a private
+``[group_column, *summary labels]``, which are ``[group_column, "First", "Last", "Size"]`` by default.
+It is a :class:`nicegui.ui.card` that holds a private
 :class:`~pyoncatng.widgets.runtable.RunTable` (composition, as in
 ``IPTSTable``), so the grid keeps every ``RunTable`` interaction rule (read-only
 cells, locked first column, movable remaining columns, no row sorting, no row
@@ -17,7 +18,7 @@ The widget cannot be changed after it is created:
 * ``groups`` is a tuple of tuples of indexes into ``rows``.
 * ``group_keys`` is the tuple of group keys, aligned with ``groups``.
 * ``rows``, ``groups``, ``group_keys``, ``grouping_function``, ``group_column``,
-  and ``run_idkey`` are read-only properties.
+  ``run_idkey``, ``summary_columns``, and ``errors`` are read-only properties.
 
 The selection accessors read ``"_group_index"`` from the selected grid rows and
 then return values from ``groups`` and ``rows``, never from the grid's row data.
@@ -28,6 +29,7 @@ column headers and no rows for the cases where an empty table is intended.
 """
 
 import copy
+import logging
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
@@ -44,6 +46,8 @@ ERRORS_KEY = "_errors"
 
 # Text shown in a summary cell that could not be computed.
 ERROR_TEXT = "ERROR"
+
+logger = logging.getLogger(__name__)
 
 Group = Tuple[int, ...]
 
@@ -345,12 +349,23 @@ class RunGroupFrozenTable(ui.card):
         value of one key.
     group_column : str
         Name of the first column, which shows the key of each group. It must be
-        a non-empty string that is not ``"First"``, ``"Last"``, ``"Size"``, or
+        a non-empty string that is neither the label of a summary column nor
         ``"_group_index"``.
     run_idkey : str, optional
-        Run-dict key holding the run ID, used to compute ``"First"`` and
-        ``"Last"``. Values must be ``int``, or ``str`` values that ``int()``
-        accepts. Defaults to ``"ID"``.
+        Run-dict key holding the run ID. Values must be ``int``, or ``str``
+        values that ``int()`` accepts. Defaults to ``"ID"``.
+    summary_columns : Sequence[tuple of (str, Callable)], optional
+        Label and function of each column that follows the group column, in
+        display order. Each function receives the member rows of one group and
+        returns the value to display, which the table converts with ``str()``.
+        Defaults to ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and
+        ``Size`` columns. An empty sequence gives a table with only the group
+        column. Labels must be non-empty, unique, and different from
+        ``group_column`` and ``"_group_index"``. Functions built with
+        :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, or
+        :func:`pyoncatng.value_of_first` must use the same ``run_idkey`` as the
+        table. A function that raises does not stop the table: its cell shows
+        ``"ERROR"`` in red and the problem is added to :attr:`errors`.
     _allow_empty : bool, optional
         Internal. Accepts empty ``rows``; only :meth:`empty` sets it. Defaults
         to false, so an empty ``rows`` passed by mistake is still reported.
@@ -359,8 +374,9 @@ class RunGroupFrozenTable(ui.card):
     ------
     ValueError
         If ``rows`` is empty, ``grouping_function`` is not callable or raises
-        for a row, ``group_column`` is invalid, or a run ID is missing or not
-        convertible to ``int``.
+        for a row, ``group_column`` is invalid, ``summary_columns`` is invalid
+        (``None`` is rejected), or a run ID is missing or not convertible to
+        ``int``.
 
     Notes
     -----
@@ -388,10 +404,12 @@ class RunGroupFrozenTable(ui.card):
         grouping_function: Callable[[Row], str],
         group_column: str,
         run_idkey: str = DEFAULT_RUN_IDKEY,
+        summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
         _allow_empty: bool = False,
     ) -> None:
         frozen_rows = tuple(freeze(copy.deepcopy(dict(row))) for row in rows)
-        validate_group_column(group_column)
+        columns = validate_summary_columns(summary_columns, group_column, run_idkey)
+        validate_group_column(group_column, [label for label, _ in columns])
         if grouping_function is not None or not _allow_empty:
             validate_grouping_function(grouping_function)
         validate_rows(frozen_rows, run_idkey, allow_empty=_allow_empty)
@@ -402,13 +420,17 @@ class RunGroupFrozenTable(ui.card):
         self._grouping_function = grouping_function
         self._group_column = group_column
         self._run_idkey = run_idkey
+        self._summary_columns = columns
+        self._errors: List[str] = []
         self._rows: Tuple[Row, ...] = frozen_rows
         self._groups = groups
         self._group_keys = group_keys
         self._build_ui()
 
     @classmethod
-    def empty(cls, *, group_column: str) -> "RunGroupFrozenTable":
+    def empty(
+        cls, *, group_column: str, summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS
+    ) -> "RunGroupFrozenTable":
         """Create a table that shows the column headers and no rows.
 
         The constructor rejects empty ``rows`` so that an empty list passed by
@@ -418,23 +440,31 @@ class RunGroupFrozenTable(ui.card):
         Parameters
         ----------
         group_column : str
-            Name shown in the first column. It must not be a reserved name.
+            Name shown in the first column. It must not be a summary label or a reserved name.
+        summary_columns : Sequence[tuple of (str, Callable)], optional
+            Label and function of each column that follows the group column, as in the constructor. Only the labels
+            are shown. Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
 
         Returns
         -------
         RunGroupFrozenTable
             A table with empty ``rows``, ``groups``, and ``group_keys``, no
-            ``grouping_function``, and columns
-            ``[group_column, "First", "Last", "Size"]``.
+            ``grouping_function``, and columns ``[group_column, *labels]``.
 
         Raises
         ------
         ValueError
-            If ``group_column`` is not a non-empty string or is reserved.
+            If ``group_column`` or ``summary_columns`` is invalid.
         """
         # An empty table has no grouping, so it stores None; _allow_empty lets the constructor accept it.
         no_function = cast(Callable[[Row], str], None)
-        return cls(rows=(), grouping_function=no_function, group_column=group_column, _allow_empty=True)
+        return cls(
+            rows=(),
+            grouping_function=no_function,
+            group_column=group_column,
+            summary_columns=summary_columns,
+            _allow_empty=True,
+        )
 
     def _build_ui(self) -> None:
         # Fill the available width and lay the table out in a column so it grows
@@ -443,16 +473,25 @@ class RunGroupFrozenTable(ui.card):
         # The minimum height is set on the card rather than the grid, so the
         # grid never extends past the card's border.
         self.classes("w-full column").style("min-height: 300px")
+        grid_rows, self._errors = build_group_rows(
+            self._rows, self._groups, self._group_keys, self._group_column, self._summary_columns
+        )
+        for message in self._errors:
+            logger.error(message)
         with self:
             self._table = (
                 RunTable(
-                    columns=column_names(self._group_column),
-                    rows=build_group_rows(self._rows, self._groups, self._group_keys, self._group_column)[0],
+                    columns=column_names(self._group_column, self._summary_columns),
+                    rows=grid_rows,
                     key_column=self._group_column,
                 )
                 .classes("w-full")
                 .style("flex: 1 1 auto; min-height: 0")
             )
+        # Show in red the cells that could not be computed, as listed by the hidden field of their row.
+        for column_def in self._table.options["columnDefs"]:
+            if column_def["field"] != self._group_column:
+                column_def["cellClassRules"] = {"text-negative": f"data.{ERRORS_KEY}.includes(colDef.field)"}
 
     # -- read-only properties -----------------------------------------------
 
@@ -577,3 +616,16 @@ class RunGroupFrozenTable(ui.card):
         if not 0 <= group_index < len(self._groups):
             raise IndexError(f"group_index must be in 0 .. {len(self._groups) - 1}, got {group_index}.")
         return tuple(self._rows[row_index] for row_index in self._groups[group_index])
+
+    @property
+    def summary_columns(self) -> Tuple[SummaryColumn, ...]:
+        """The ``(label, function)`` pairs of the columns that follow the group column."""
+        return self._summary_columns
+
+    @property
+    def errors(self) -> Tuple[str, ...]:
+        """Messages about problems found while building the table, such as a summary cell that could not be computed.
+
+        Each message names its column and group. The tuple is empty when nothing went wrong.
+        """
+        return tuple(self._errors)
