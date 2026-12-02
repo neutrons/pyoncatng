@@ -11,14 +11,14 @@ def _inputs(user: User) -> list[IPTSInput]:
 
 
 def _placeholder(element: IPTSInput) -> str:
-    return element.props["placeholder"]
+    return element.props.get("placeholder")
 
 
-async def test_placeholder_is_the_fallback_when_nothing_is_stored(user: User) -> None:
+async def test_there_is_no_placeholder_when_nothing_is_stored(user: User) -> None:
     await user.open("/iptsinput")
 
     (element,) = _inputs(user)
-    assert _placeholder(element) == "38077"
+    assert _placeholder(element) is None
     assert "dense" in element.props
 
 
@@ -43,10 +43,10 @@ async def test_inputs_with_different_keys_keep_separate_numbers(user: User) -> N
 
     by_key = {element._storage_key: element for element in _inputs(user)}
     assert _placeholder(by_key["ipts_other"]) == "11111"
-    assert _placeholder(by_key[IPTSInput.DEFAULT_STORAGE_KEY]) == "38077"
+    assert _placeholder(by_key[IPTSInput.DEFAULT_STORAGE_KEY]) is None
 
 
-async def test_unavailable_storage_gives_the_fallback_and_does_not_fail(user: User, monkeypatch) -> None:
+async def test_unavailable_storage_gives_no_placeholder_and_does_not_fail(user: User, monkeypatch) -> None:
 
     def _unavailable(_self):
         raise RuntimeError("storage unavailable")
@@ -56,7 +56,7 @@ async def test_unavailable_storage_gives_the_fallback_and_does_not_fail(user: Us
     await user.open("/iptsinput")
 
     (element,) = _inputs(user)
-    assert _placeholder(element) == "38077"
+    assert _placeholder(element) is None
     element.remember("24703")  # must not raise
 
 

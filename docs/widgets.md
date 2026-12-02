@@ -126,10 +126,10 @@ number, either as a bare number such as `24703` or as `IPTS-24703`, and click
 **Load** or press `Enter`. The table then shows one row per run, most recent
 first, with the run `ID` in the leftmost column.
 
-The field suggests the IPTS number that you loaded last as its grey placeholder text,
-and shows `38077` before you have loaded one. The number is remembered per
+The field suggests the IPTS number that you loaded last as its grey placeholder text.
+The field shows no suggestion before you have loaded one. The number is remembered per
 browser after every successful **Load**, including a **Load** that finds no runs,
-and the placeholder shows it again the next time you open the page. Enter the
+and the placeholder shows it the next time you open the page. Enter the
 number as digits, for example `1234`, `IPTS-1234`, or `ipts-1234`; any other
 text shows a message and changes nothing. The browser keeps the number only
 if the application sets a `storage_secret` in `ui.run`.
@@ -348,10 +348,10 @@ on the same page. If the runs cannot be loaded, for example because you are not
 signed in or the IPTS number does not exist, a message appears below an empty
 table. The same happens if the IPTS has no runs.
 
-The IPTS field suggests the IPTS number that you loaded last as its grey placeholder text,
-and shows `38077` before you have loaded one. The number is remembered per
+The IPTS field suggests the IPTS number that you loaded last as its grey placeholder text.
+The field shows no suggestion before you have loaded one. The number is remembered per
 browser after every successful **Load**, including a **Load** that finds no runs,
-and the placeholder shows it again the next time you open the page. Enter the
+and the placeholder shows it the next time you open the page. Enter the
 number as digits, for example `1234`, `IPTS-1234`, or `ipts-1234`; any other
 text shows a message and changes nothing. The browser keeps the number only
 if the application sets a `storage_secret` in `ui.run`.

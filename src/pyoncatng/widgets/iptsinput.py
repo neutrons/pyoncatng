@@ -1,9 +1,10 @@
 """An IPTS input that remembers the last IPTS number that the user loaded.
 
 ``IPTSInput`` is the text field shared by ``IPTSTable`` and ``IPTSRunGroupFrozenTable``. It shows the
-last remembered IPTS number as its placeholder, and falls back to a current example when nothing is
-stored. The number is kept per browser profile in ``app.storage.user``; storage is best-effort, so
-the input still works, without remembering, where no ``storage_secret`` is configured.
+last remembered IPTS number as its placeholder, and shows no placeholder when nothing is stored, so
+that no experiment is suggested to a first-time user. The number is kept per browser profile in
+``app.storage.user``; storage is best-effort, so the input still works, without remembering, where no
+``storage_secret`` is configured.
 """
 
 import logging
@@ -29,11 +30,10 @@ class IPTSInput(ui.input):
     """
 
     DEFAULT_STORAGE_KEY = "ipts_last"
-    FALLBACK_NUMBER = "38077"
 
     def __init__(self, storage_key: str = DEFAULT_STORAGE_KEY) -> None:
         # The placeholder is needed to build the input, so read it before ``ui.input`` is initialized.
-        super().__init__(placeholder=self._read(storage_key) or self.FALLBACK_NUMBER)
+        super().__init__(placeholder=self._read(storage_key) or None)
         self.props("dense")
         self._storage_key = storage_key
 
