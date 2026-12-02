@@ -11,7 +11,7 @@ Two layers (mirroring ``test_iptstable_widget.py``):
 import asyncio
 
 import pytest
-from nicegui import context
+from nicegui import app, context
 from nicegui.events import GenericEventArguments, handle_event
 from nicegui.testing import User
 
@@ -124,7 +124,7 @@ async def test_load_groups_the_runs(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     widget._agent.run_result = RUNS
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -146,7 +146,7 @@ async def test_load_groups_the_runs(user: User) -> None:
 async def test_load_button_triggers_fetch(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
-    widget._input.value = "24703"  # run_result defaults to empty
+    widget._ipts_input.value = "24703"  # run_result defaults to empty
 
     user.find("Load").click()
 
@@ -157,7 +157,7 @@ async def test_load_button_triggers_fetch(user: User) -> None:
 async def test_no_runs_shows_an_empty_table_and_a_message(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -170,7 +170,7 @@ async def test_failed_load_shows_an_empty_table_and_a_message(user: User) -> Non
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     widget._agent.run_error = RuntimeError("no session")
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     await widget._on_load()
 
@@ -182,7 +182,7 @@ async def test_failed_load_clears_the_previous_groups(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     widget._agent.run_result = RUNS
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert _inner(user).groups == ((0, 1, 3), (2,))
 
@@ -197,24 +197,24 @@ async def test_empty_input_leaves_the_table_unchanged(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     widget._agent.run_result = RUNS
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     before = _inner(user)
     calls = widget._agent.run_calls
 
-    widget._input.value = "   "
+    widget._ipts_input.value = "   "
     await widget._on_load()
 
     assert widget._agent.run_calls == calls
     assert _inner(user) is before
-    await user.should_see("Please enter an IPTS number.")
+    await user.should_see("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
 
 
 async def test_reload_replaces_the_inner_table(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     widget._agent.run_result = RUNS
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     first = _inner(user)
 
@@ -229,7 +229,7 @@ async def test_reload_replaces_the_inner_table(user: User) -> None:
 
 async def _load(widget: IPTSRunGroupFrozenTable, runs=RUNS) -> None:
     widget._agent.run_result = runs
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
 
 
@@ -300,7 +300,7 @@ async def test_empty_input_sends_no_event(user: User) -> None:
     await _load(widget)
     assert calls == ["event"]
 
-    widget._input.value = "   "
+    widget._ipts_input.value = "   "
     await widget._on_load()
 
     assert calls == ["event"]
@@ -372,7 +372,7 @@ async def test_loading_another_ipts_clears_the_selection(user: User, monkeypatch
 
     # IPTS 24704: the callback is called again, and it reads an empty selection.
     widget._agent.run_result = RUNS_OTHER
-    widget._input.value = "24704"
+    widget._ipts_input.value = "24704"
     await widget._on_load()
     cleared = await _next(seen)
     assert widget._agent.run_kwargs["experiment"] == "IPTS-24704"
@@ -657,7 +657,7 @@ async def test_no_message_is_shown_before_the_first_load(user: User) -> None:
 async def test_load_is_ignored_while_another_load_runs(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     widget._set_message("kept")
     before = _inner(user)
 
@@ -681,7 +681,7 @@ async def test_callbacks_fire_after_a_failed_load_and_a_load_without_runs(user: 
     widget = _widget(user)
     events: list = []
     widget.on_selection_change(lambda event: events.append(event))
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
 
     widget._agent.run_error = RuntimeError("no session")
     await widget._on_load()
@@ -746,7 +746,7 @@ async def test_custom_columns_appear_in_the_empty_and_the_loaded_table(user: Use
     widget = await _make(user, summary_columns=columns)
     assert widget.summary_columns == columns
     assert _fields(widget) == ["Title", "Count", "Early", "Late"]
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert _fields(widget) == ["Title", "Count", "Early", "Late"]
     assert widget._table._table.options["rowData"][0] == {
@@ -761,7 +761,7 @@ async def test_custom_columns_appear_in_the_empty_and_the_loaded_table(user: Use
 
 async def test_a_column_can_show_a_value_of_the_first_run(user: User) -> None:
     widget = await _make(user, summary_columns=(("Sequence title", value_of_first("Title")),))
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert [row["Sequence title"] for row in widget._table._table.options["rowData"]] == ["A", "B"]
 
@@ -769,7 +769,7 @@ async def test_a_column_can_show_a_value_of_the_first_run(user: User) -> None:
 async def test_no_summary_columns_gives_a_one_column_table(user: User) -> None:
     widget = await _make(user, summary_columns=())
     assert _fields(widget) == ["Title"]
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert _fields(widget) == ["Title"]
     assert widget.group_keys == ("A", "B")
@@ -790,7 +790,7 @@ async def test_constructor_rejects_bad_summary_columns(user: User, summary_colum
 
 async def test_failed_cells_are_listed_in_the_message_area(user: User, logged_errors) -> None:
     widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")), ("Size", len)))
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert (
         widget._message.text
@@ -806,7 +806,7 @@ async def test_the_message_area_lists_at_most_five_failures(user: User, logged_e
     runs = [{"id": number, "datafiles.raw.metadata.entry.title": f"T{number}"} for number in range(10, 18)]
     widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")),))
     widget._agent.run_result = runs
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     lines = widget._message.text.split("\n")
     assert len(lines) == MAX_ERROR_LINES + 1
@@ -821,7 +821,7 @@ async def test_the_next_load_clears_the_failure_messages(user: User, logged_erro
     columns = (("Bad", lambda rows: 10 // (max(row["ID"] for row in rows) - 130)),)
     widget = await _make(user, summary_columns=columns)
     widget._agent.run_result = RUNS_OTHER
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert widget._message.text == ""
     widget._agent.run_result = RUNS
@@ -848,7 +848,76 @@ async def test_summary_columns_are_stored_as_validated_tuples(user: User) -> Non
     widget = await _make(user, summary_columns=pairs)
     pairs[0][0] = "Title"  # a later change by the caller must not reach the widget
     assert widget.summary_columns == (("Count", len),)
-    widget._input.value = "24703"
+    widget._ipts_input.value = "24703"
     await widget._on_load()
     assert _fields(widget) == ["Title", "Count"]
     assert widget._message.text == ""
+
+
+# -- remembering the last loaded IPTS number ---------------------------------
+
+
+def _stored() -> object:
+    return app.storage.user.get("ipts_last")
+
+
+@pytest.mark.parametrize("typed", ["38077", "IPTS-38077", "ipts-38077"])
+async def test_successful_load_remembers_the_bare_number(user: User, typed: str) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._agent.run_result = RUNS
+    widget._ipts_input.value = typed
+
+    await widget._on_load()
+
+    assert _stored() == "38077"
+
+
+async def test_load_without_runs_remembers_the_number(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    await user.should_see("No runs found for IPTS-24703.")
+    assert _stored() == "24703"
+
+
+async def test_failed_load_does_not_change_the_remembered_number(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._ipts_input.remember("11111")
+    widget._agent.run_error = RuntimeError("no session")
+    widget._ipts_input.value = "24703"
+
+    await widget._on_load()
+
+    assert _stored() == "11111"
+
+
+@pytest.mark.parametrize("typed", ["", "   ", "abc", "IPTS-12x", "IPTS-"])
+async def test_invalid_input_makes_no_request_and_stores_nothing(user: User, typed: str) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._ipts_input.remember("11111")
+    widget._ipts_input.value = typed
+
+    await widget._on_load()
+
+    assert widget._agent.run_calls == 0
+    assert _stored() == "11111"
+    await user.should_see("Please enter a valid IPTS number, such as '1234', 'IPTS-1234', or 'ipts-1234'.")
+
+
+async def test_load_with_the_default_key_is_shared_with_iptstable(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    widget._agent.run_result = RUNS
+    widget._ipts_input.value = "24703"
+    await widget._on_load()
+
+    await user.open("/iptstable")
+
+    table = next(iter(user.find(IPTSTable).elements))
+    assert table._ipts_input.props["placeholder"] == "24703"
