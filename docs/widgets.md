@@ -284,7 +284,7 @@ cell writes one error record to the `"PYONCATNG"` logger, which the application
 configures.
 
 The visible columns are the group column followed by the summary columns,
-`[group_column, "First", "Last", "Size"]` by default. Each grid row also carries
+`[group_column, "First", "Last", "Size"]` by default. Each grid row also carries an
 internal `"_group_index"` field. It is hidden and is not a column.
 
 Register a callback with `on_selection_change` and read the selection with the

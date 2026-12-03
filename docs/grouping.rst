@@ -78,8 +78,8 @@ it holds the keys of the run dictionary. It does not hold ``First``, ``Last``, o
 
 A run can have no value for a variable. The title is then ``None``, and the
 function above handles it with ``or ""``, which puts such runs in the group
-whose key is the empty text, separate from the group whose key is ``None``. The same function written as a regular
-function can be tried without a table:
+whose key is the empty text, separate from the group whose key is ``None``.
+The same function written as a regular function can be tried without a table:
 
 .. testcode::
 
