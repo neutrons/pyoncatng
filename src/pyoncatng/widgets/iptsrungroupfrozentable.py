@@ -375,7 +375,11 @@ class IPTSRunGroupFrozenTable(ui.card):
 
     @property
     def group_keys(self) -> Tuple[Any, ...]:
-        """The key of each group, aligned with :attr:`groups`, with the type that the grouping function returned."""
+        """The key of each group, aligned with :attr:`groups`.
+
+        A key has the type that the grouping function returned, except that ``None``, ``NaN``, and a result that the
+        guard rejects (a non-text iterable or an unhashable value) are all ``None``.
+        """
         return self._table.group_keys
 
     @property
