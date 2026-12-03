@@ -83,6 +83,8 @@ platforms = ["linux-64", "osx-arm64"] # add additional platforms as needed
 pyoncat = ">=2.6"
 # GUI
 nicegui = "*"
+# Numerical values in the tables
+numpy = "*"
 # CLI shell completion
 argcomplete = "*"
 # ONCAT auth
@@ -114,6 +116,7 @@ versioningit = "*"
 python = ">=3.10"
 pyoncat = ">=2.6"
 nicegui = "*"
+numpy = "*"
 argcomplete = "*"
 oauthlib = "*"
 requests-oauthlib = "*"
@@ -142,6 +145,7 @@ pytest-cov = "*"
 pytest-repeat = "*"
 pytest-xdist = "*"
 pytest-asyncio = "*" # required by nicegui.testing for widget tests
+nodejs = ">=22"      # test-only: runs the JavaScript comparators of the sortable tables
 
 [tool.pixi.feature.package.dependencies]
 versioningit = "*"
