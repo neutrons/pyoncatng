@@ -5,7 +5,7 @@
 name = "pyoncatng"
 description = "NiceGUI widgets for ONCAT login and data fetching"
 dynamic = ["version"]
-requires-python = ">=3.10"
+requires-python = ">=3.12.0,<3.15"
 license = { text = "GPL-3.0" }
 keywords = ["neutrons", "oncat", "nicegui"]
 readme = "README.md"
@@ -79,11 +79,13 @@ platforms = ["linux-64", "osx-arm64"] # add additional platforms as needed
 
 [tool.pixi.dependencies]
 # Conda package dependencies
+# Python interpreter of the pixi environments
+python = ">=3.12.0,<3.15"
 # ONCAT
 pyoncat = ">=2.6"
 # GUI
 nicegui = "*"
-# Numerical values in the tables
+# Provided for users of the environment and for the tests; the package does not import it
 numpy = "*"
 # CLI shell completion
 argcomplete = "*"
@@ -113,7 +115,7 @@ hatchling = "*"
 versioningit = "*"
 
 [tool.pixi.package.run-dependencies]
-python = ">=3.10"
+python = ">=3.12.0,<3.15"
 pyoncat = ">=2.6"
 nicegui = "*"
 numpy = "*"

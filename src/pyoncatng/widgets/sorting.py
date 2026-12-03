@@ -14,6 +14,7 @@ A column sorts by numeric value only when every non-blank value that the grid re
 otherwise. :func:`is_number_column` makes this decision.
 """
 
+import re
 from typing import Any, Iterable
 
 from nicegui.json import dumps, loads
@@ -41,9 +42,14 @@ TEXT_COMPARATOR = _COMPARATOR_TEMPLATE.replace(
 )
 
 
+# The characters that ``String.prototype.trim`` of JavaScript removes. Python's ``str.strip`` removes a different set,
+# for example the control characters from U+001C to U+001F, and the two must agree on which text is blank.
+_JAVASCRIPT_WHITESPACE = re.compile("[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*")
+
+
 def _is_blank(value: Any) -> bool:
     """Tell whether a value that the grid received is blank: ``None``, or text with only whitespace."""
-    return value is None or (isinstance(value, str) and not value.strip())
+    return value is None or (isinstance(value, str) and _JAVASCRIPT_WHITESPACE.fullmatch(value) is not None)
 
 
 def is_number_column(values: Iterable[Any]) -> bool:
@@ -52,8 +58,8 @@ def is_number_column(values: Iterable[Any]) -> bool:
     The values are serialized and read back with the JSON functions of NiceGUI, so the decision is made on the values
     as the grid receives them: ``numpy.int64`` and ``Decimal`` arrive as numbers, while ``NaN`` and infinite values
     arrive as ``None``. A column is numeric when it has at least one non-blank value and every non-blank value is an
-    ``int`` or a ``float`` that is not a ``bool``. A column with only blank values, and a column whose values cannot be
-    serialized, are text.
+    ``int`` or a ``float`` that is not a ``bool``. A column with only blank values is text. So is a column whose values
+    cannot be serialized, although the grid could not display such values at all.
 
     Parameters
     ----------

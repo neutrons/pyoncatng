@@ -16,27 +16,38 @@ from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
 
 # Evaluates the comparator source as NiceGUI does, and sorts the values like AG Grid: the result of a descending sort
-# is negated, and equal values keep their input order.
+# is negated, and equal values keep their input order. The script prints the input indexes in sorted order. The value
+# UNDEFINED, which JSON cannot hold, is given to the comparator as ``undefined``, as the grid does for a row without
+# the column.
 _SCRIPT = """
 const request = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const comparator = new Function('return (' + request.source + ')')();
 const sign = request.descending ? -1 : 1;
+const revive = (value) => (value !== null && typeof value === 'object' && value.undefined ? undefined : value);
 const sorted = request.values
-  .map((value, index) => ({value, index}))
+  .map((value, index) => ({value: revive(value), index}))
   .sort((a, b) => {
     const result = comparator(a.value, b.value, null, null, request.descending) * sign;
     return result !== 0 ? result : a.index - b.index;
   })
-  .map((entry) => entry.value);
+  .map((entry) => entry.index);
 console.log(JSON.stringify(sorted));
 """
 
 
-def sort_with(source: str, values: List[Any], *, descending: bool = False) -> List[Any]:
-    """Sort ``values`` with the comparator ``source`` under Node.js."""
+UNDEFINED = {"undefined": True}
+
+
+def sort_indexes(source: str, values: List[Any], *, descending: bool = False) -> List[int]:
+    """Return the input indexes of ``values`` in the order that the comparator ``source`` gives, under Node.js."""
     request = json.dumps({"source": source, "values": values, "descending": descending})
     result = subprocess.run(["node", "-e", _SCRIPT], input=request, capture_output=True, text=True, check=True)
     return json.loads(result.stdout)
+
+
+def sort_with(source: str, values: List[Any], *, descending: bool = False) -> List[Any]:
+    """Sort ``values`` with the comparator ``source`` under Node.js."""
+    return [values[index] for index in sort_indexes(source, values, descending=descending)]
 
 
 def test_number_comparator_sorts_by_value() -> None:
@@ -72,8 +83,27 @@ def test_text_comparator_puts_blanks_last_in_both_directions(descending: bool) -
 @pytest.mark.parametrize("source", [NUMBER_COMPARATOR, TEXT_COMPARATOR])
 @pytest.mark.parametrize("descending", [False, True])
 def test_equal_blanks_keep_the_input_order(source: str, descending: bool) -> None:
-    values = ["", None, "   ", "\t", None]
+    values = ["", None, UNDEFINED, "   ", "\t", None]
     assert sort_with(source, values, descending=descending) == values
+
+
+@pytest.mark.parametrize("source", [NUMBER_COMPARATOR, TEXT_COMPARATOR])
+@pytest.mark.parametrize("descending", [False, True])
+def test_undefined_is_blank_and_comes_last(source: str, descending: bool) -> None:
+    result = sort_with(source, [UNDEFINED, 2, 1], descending=descending)
+    assert result == ([2, 1, UNDEFINED] if descending else [1, 2, UNDEFINED])
+
+
+@pytest.mark.parametrize(
+    ("source", "values", "ascending", "descending"),
+    [
+        (TEXT_COMPARATOR, ["b", "a", "b"], [1, 0, 2], [0, 2, 1]),
+        (NUMBER_COMPARATOR, [2, 1, 2], [1, 0, 2], [0, 2, 1]),
+    ],
+)
+def test_equal_values_keep_the_input_order_in_both_directions(source, values, ascending, descending) -> None:
+    assert sort_indexes(source, values) == ascending
+    assert sort_indexes(source, values, descending=True) == descending
 
 
 @pytest.mark.parametrize("source", [NUMBER_COMPARATOR, TEXT_COMPARATOR])

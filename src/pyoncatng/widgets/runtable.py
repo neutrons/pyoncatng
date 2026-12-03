@@ -81,6 +81,11 @@ class RunTable(ui.aggrid):
     # -- option construction (pure; unit-testable without a UI context) -----
 
     @staticmethod
+    def _comparator_for(field: str, rows: Sequence[Row]) -> str:
+        """Return the comparator source for ``field``: numeric if every non-blank value of ``rows`` is a number."""
+        return NUMBER_COMPARATOR if is_number_column(row.get(field) for row in rows) else TEXT_COMPARATOR
+
+    @staticmethod
     def build_column_defs(
         columns: Sequence[str],
         key_column: str = DEFAULT_KEY_COLUMN,
@@ -113,7 +118,7 @@ class RunTable(ui.aggrid):
             raise ValueError(f"columns must be unique, got: {columns}.")
 
         def comparator(field: str) -> str:
-            return NUMBER_COMPARATOR if is_number_column(row.get(field) for row in rows) else TEXT_COMPARATOR
+            return RunTable._comparator_for(field, rows)
 
         # Key column first and locked left, regardless of its slot in `columns`, and sorted by decreasing value.
         defs: List[Dict[str, Any]] = [
@@ -184,10 +189,18 @@ class RunTable(ui.aggrid):
 
         The grid is rebuilt, so the selection and any sort chosen by the user are cleared, and the rows appear by
         decreasing value of the key column. The columns are classified again, as numbers or as text, from the new rows.
+        Other properties of the column definitions, such as ones that the caller added, are kept.
         The order of ``rows`` is not changed.
         """
         row_data = [dict(row) for row in rows]
-        self.options["columnDefs"] = self.build_column_defs(self._columns, self._key_column, rows=row_data)
+        # Only the sorting entries change, so properties that the caller added to a column definition survive.
+        for column_def in self.options["columnDefs"]:
+            field = column_def.get("field")
+            if field is None:
+                continue
+            column_def[":comparator"] = self._comparator_for(field, row_data)
+            if field == self._key_column:
+                column_def["sort"] = "desc"
         self.options["rowData"] = row_data
         self.update()
 

@@ -178,7 +178,8 @@ def test_columns_sort_as_text_without_rows() -> None:
         ([1, True], False),
         ([None, float("nan"), "  "], False),
         ([], False),
-        ([2**70, 1], False),
+        ([3, "\x1c"], False),
+        ([3, "\u00a0"], True),
     ],
 )
 def test_column_sorts_by_number_only_when_every_value_is_a_number(values: list, is_number: bool) -> None:
@@ -245,6 +246,18 @@ async def test_runtable_set_rows_classifies_the_columns_again(user: User) -> Non
     grid.set_rows([{"run_number": "9"}, {"run_number": "10"}])
     assert grid.options["columnDefs"][0][":comparator"] == TEXT_COMPARATOR
     assert grid.options["columnDefs"][0]["sort"] == "desc"
+
+
+async def test_runtable_set_rows_keeps_the_properties_added_to_the_column_definitions(user: User) -> None:
+    await user.open("/runtable-empty")
+    grid = next(iter(user.find(RunTable).elements))
+    grid.options["columnDefs"][0].update({"flex": 1, "tooltipField": "run_number"})
+    grid.set_rows([{"run_number": 9}, {"run_number": 10}])
+    column_def = grid.options["columnDefs"][0]
+    assert column_def["flex"] == 1
+    assert column_def["tooltipField"] == "run_number"
+    assert column_def[":comparator"] == NUMBER_COMPARATOR
+    assert column_def["sort"] == "desc"
 
 
 async def test_runtable_on_selection_change_fires_handler(user: User, monkeypatch) -> None:

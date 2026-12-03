@@ -95,9 +95,9 @@ data. The `key_column` (`run_number` by default) is locked to
 the leftmost position and must be one of the columns. `set_rows` replaces the
 displayed rows, clears the selection and any sort that the user chose, and shows
 the rows by decreasing value of `key_column`; the rows that you pass are never
-reordered. A value counts as a number when it is an `int` or a `float` that is not
-a `bool`, and as empty when it is `None`, `NaN`, an infinite value, or text with
-only whitespace.
+reordered. A value counts as a number when it is a number other than a `bool`,
+including NumPy numbers and `Decimal`, and as empty when it is `None`, `NaN`, an
+infinite value, or text with only whitespace.
 
 React to the selection by registering a callback with `on_selection_change` and
 reading the selected rows with the inherited async `get_selected_rows` (see the
@@ -287,9 +287,10 @@ read-only mappings, and nested lists are stored as tuples. Changing the caller's
 list or dicts afterwards has no effect, and the caller's run dictionaries are
 never mutated or enriched. `groups` is a `tuple[tuple[int, ...], ...]`: one
 tuple of ascending indexes into `rows` per group, ordered by the first
-occurrence of the group's key, whatever order the table displays. `group_keys` is a tuple with the key of each
-group, aligned with `groups`: it is the value in the first cell of the group's
-row, with the type that the grouping function returned. `rows`, `groups`,
+occurrence of the group's key, whatever order the table displays. `group_keys`
+is a tuple with the key of each group, aligned with `groups`: it is the value in
+the first cell of the group's row, with the type that the grouping function
+returned. `rows`, `groups`,
 `group_keys`, `grouping_function`, `group_column`, `run_idkey`, and
 `summary_columns` are read-only properties.
 
@@ -356,8 +357,9 @@ groups by clicking a row, `Ctrl`/`Cmd` + click to add or remove individual rows,
 that has the keyboard focus. Move the focus with the arrow keys.
 
 Every **Load** of an IPTS number replaces the table and clears the selection and
-any sort that you chose, including a reload of the same IPTS. The application is told that the selection
-changed, so what it shows for the selected groups is cleared too. If the IPTS
+any sort that you chose, including a reload of the same IPTS. The application
+is told that the selection changed, so what it shows for the selected groups is
+cleared too. If the IPTS
 field is empty, **Load** only shows a message and leaves the table and the
 selection as they are.
 
