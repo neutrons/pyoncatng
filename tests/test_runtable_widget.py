@@ -180,6 +180,8 @@ def test_columns_sort_as_text_without_rows() -> None:
         ([], False),
         ([3, "\x1c"], False),
         ([3, "\u00a0"], True),
+        ([3, "\ufeff"], True),
+        ([3, " "], True),
     ],
 )
 def test_column_sorts_by_number_only_when_every_value_is_a_number(values: list, is_number: bool) -> None:
