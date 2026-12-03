@@ -69,7 +69,8 @@ async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: U
     assert inner.groups == tuple(tuple(indexes) for indexes in positions.values())
     grid = inner._table.options["rowData"]
     assert [row["Title"] for row in grid] == list(positions)
-    assert sum(int(row["Size"]) for row in grid) == len(expected)
+    assert all(isinstance(row[label], int) for row in grid for label in ("First", "Last", "Size"))
+    assert sum(row["Size"] for row in grid) == len(expected)
 
 
 async def test_iptsrungroupfrozentable_reports_an_experiment_without_a_recording(user: User) -> None:

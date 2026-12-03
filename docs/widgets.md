@@ -243,12 +243,15 @@ Constructor arguments:
 - `grouping_function` — a function that receives the read-only mapping of one
   run and returns the key of its group. It is called once per run. Rows with
   equal keys form one group; comparison is exact, with no whitespace or case
-  normalization. A key that is not a string is converted: `None` becomes the
-  empty string and any other value goes through `str()`. `by_pv(name)` builds
-  the function that groups by the value of one key.
+  normalization. A key keeps the type that the function returns, so a number
+  stays a number. A key that is `None` or `NaN` joins the group whose key is
+  `None`, shown with a blank cell. So does a list, tuple, dictionary, or other
+  value that cannot serve as a key, and the table logs it. The empty string is a
+  different key and forms its own group, which also looks blank.
+  `by_pv(name)` builds the function that groups by the value of one key.
 - `group_column` — the name of the leftmost column, which shows the key of each
   group. It must be a non-empty string that is not the label of a summary column,
-  `_group_index`, or `_errors`.
+  or `_group_index`.
 - `run_idkey` — the run-dict key holding the run ID. Defaults to `"ID"`. Values
   must be `int`, or `str` values that `int()` accepts; `str` values are cast to
   `int`.
@@ -268,17 +271,21 @@ read-only mappings, and nested lists are stored as tuples. Changing the caller's
 list or dicts afterwards has no effect, and the caller's run dictionaries are
 never mutated or enriched. `groups` is a `tuple[tuple[int, ...], ...]`: one
 tuple of ascending indexes into `rows` per group, ordered by the first
-occurrence of the group's key. `group_keys` is a `tuple[str, ...]` with the key
-of each group, aligned with `groups`: it is the text in the first cell of the
-group's row. `rows`, `groups`, `group_keys`, `grouping_function`, `group_column`,
-`run_idkey`, `summary_columns`, and `errors` are read-only properties. `errors`
-is a tuple of messages about summary cells that could not be computed; it is
-empty when nothing went wrong.
+occurrence of the group's key. `group_keys` is a tuple with the key of each
+group, aligned with `groups`: it is the value in the first cell of the group's
+row, with the type that the grouping function returned. `rows`, `groups`,
+`group_keys`, `grouping_function`, `group_column`, `run_idkey`, and
+`summary_columns` are read-only properties.
+
+A summary cell keeps the value that its function returns, so `First`, `Last`, and
+`Size` are integers. A cell whose function fails, or returns a list or another
+value that the grid cannot show, is empty. The table does not mark it. Each such
+cell writes one error record to the `"PYONCATNG"` logger, which the application
+configures.
 
 The visible columns are the group column followed by the summary columns,
-`[group_column, "First", "Last", "Size"]` by default. Each grid row also carries
-internal `"_group_index"` and `"_errors"` fields. They are hidden and are not
-columns.
+`[group_column, "First", "Last", "Size"]` by default. Each grid row also carries an
+internal `"_group_index"` field. It is hidden and is not a column.
 
 Register a callback with `on_selection_change` and read the selection with the
 async accessors `selected_group_indexes()`, `selected_groups()`, and
@@ -374,10 +381,10 @@ Constructor arguments:
 - `grouping_function` — a function that receives the read-only mapping of one
   run, with `ID` and the labels of `processing_variables` as keys, and returns
   the key of its group; for example `by_pv("Title")`. See
-  [`RunGroupFrozenTable`](#grouped-run-table) for how the results are converted.
+  [`RunGroupFrozenTable`](#grouped-run-table) for how the keys are handled.
 - `group_column` — the name of the leftmost column, which shows the key of each
   group. `ID` is reserved and cannot be used because it is the run identifier,
-  and neither can the label of a summary column, `_group_index`, or `_errors`.
+  and neither can the label of a summary column or `_group_index`.
 - `facility` and `instrument` — default to `"SNS"` and `"USANS"`.
 - `processing_variables` — ordered `(display label, ONCat metadata path)` pairs,
   as in `IPTSTable`. The default labels are `Title`, `Start Time`, and
@@ -386,8 +393,8 @@ Constructor arguments:
   remembered, as in `IPTSTable`. Defaults to `"ipts_last"`.
 - `summary_columns` — the `(label, function)` pairs of the columns that follow
   the group column; see {ref}`Summary Columns <summary-columns>`. Defaults to
-  `DEFAULT_SUMMARY_COLUMNS`. The message area lists the summary cells that could
-  not be computed after a **Load**.
+  `DEFAULT_SUMMARY_COLUMNS`. A summary cell that could not be computed is empty,
+  and the problem is written to the `"PYONCATNG"` logger, not to the message area.
 
 The constructor raises `ValueError` if `processing_variables` is malformed,
 contains the label `ID` or a repeated label, `grouping_function` is not callable,

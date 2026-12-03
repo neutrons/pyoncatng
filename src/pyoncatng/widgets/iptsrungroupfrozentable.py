@@ -46,15 +46,12 @@ from pyoncatng.widgets.rungroupfrozentable import (
     validate_summary_columns,
 )
 
-# Largest number of messages about failed cells that the message area lists; the others are counted.
-MAX_ERROR_LINES = 5
-
 # -- pure helpers (unit-testable without a UI context) -----------------------
 
 
 def _validate_construction(
     processing_variables: Sequence[ProcessingVariable],
-    grouping_function: Callable[[Row], str],
+    grouping_function: Callable[[Row], Any],
     group_column: str,
     summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
 ) -> List[ProcessingVariable]:
@@ -64,11 +61,11 @@ def _validate_construction(
     ----------
     processing_variables : sequence of (str, str)
         Ordered ``(display label, ONCat metadata path)`` pairs.
-    grouping_function : Callable[[Mapping[str, Any]], str]
+    grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that returns the group key of a row.
     group_column : str
         Name of the first column. It must not be ``"ID"``, a label of
-        ``summary_columns``, ``"_group_index"``, or ``"_errors"``.
+        ``summary_columns``, or ``"_group_index"``.
     summary_columns : sequence of (str, Callable), optional
         Label and function of each column that follows the group column.
         Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
@@ -84,7 +81,7 @@ def _validate_construction(
         If a pair is malformed, a label is ``"ID"`` or is repeated,
         ``grouping_function`` is not callable, or ``group_column`` is empty, is
         not a string, is ``"ID"``, is a label of ``summary_columns``, or is
-        ``"_group_index"`` or ``"_errors"``, or ``summary_columns`` is invalid.
+        ``"_group_index"``, or ``summary_columns`` is invalid.
     """
     validated = validate_processing_variables(processing_variables)
     validate_grouping_function(grouping_function)
@@ -107,16 +104,16 @@ class IPTSRunGroupFrozenTable(ui.card):
         The authenticated ONCat agent to query, e.g. ``OncatLogin.agent``. It
         may be disconnected when passed; a failed **Load** reports the problem
         in the message area.
-    grouping_function : Callable[[Mapping[str, Any]], str]
+    grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that receives the read-only mapping of one run, with the
         columns of ``processing_variables`` and ``ID``, and returns the key of
         its group. Use :func:`pyoncatng.by_pv` to group by one column. See
         :class:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable`
-        for how the results are converted. An error in the function, such as a
+        for how the keys are handled. An error in the function, such as a
         mistyped column in ``by_pv``, is reported by the first **Load**.
     group_column : str
         Name of the first column, which shows the key of each group.
-        ``"ID"``, ``"_group_index"``, ``"_errors"``, and the labels of ``summary_columns`` are
+        ``"ID"``, ``"_group_index"``, and the labels of ``summary_columns`` are
         reserved and cannot be used.
     facility : str, optional
         Facility passed to ``Run.list``. Defaults to ``"SNS"``.
@@ -131,13 +128,13 @@ class IPTSRunGroupFrozenTable(ui.card):
         Label and function of each column that follows the group column, in
         display order. Each function receives the member rows of one group, with
         ``ID`` and the columns of ``processing_variables``, and returns the value
-        to display, which is converted with ``str()``. Defaults to
+        to display, which keeps its type. Defaults to
         ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and ``Size`` columns.
         An empty sequence gives a table with only the group column. Use
         :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, and
         :func:`pyoncatng.value_of_first` to build columns. A function that
-        raises does not stop the table: its cell shows ``"ERROR"`` in red, and
-        the message area lists the problems after the **Load**.
+        raises does not stop the table: its cell is empty, and one error record per
+        cell goes to the ``"PYONCATNG"`` logger, not to the message area.
     ipts_storage_key : str, optional
         Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
         with the same key share one number. Defaults to ``"ipts_last"``.
@@ -172,7 +169,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self,
         agent: pyoncat.ONCat,
         *,
-        grouping_function: Callable[[Row], str],
+        grouping_function: Callable[[Row], Any],
         group_column: str,
         facility: str = "SNS",
         instrument: str = "USANS",
@@ -224,14 +221,6 @@ class IPTSRunGroupFrozenTable(ui.card):
         """Show (or clear, when ``text`` is empty) the inline message area."""
         self._message.set_text(text)
         self._message.set_visibility(bool(text))
-
-    def _show_table_errors(self) -> None:
-        """List in the message area the problems that the inner table found, such as cells that failed."""
-        errors = self._table.errors
-        lines = list(errors[:MAX_ERROR_LINES])
-        if len(errors) > MAX_ERROR_LINES:
-            lines.append(f"and {len(errors) - MAX_ERROR_LINES} more.")
-        self._set_message("\n".join(lines))
 
     def _notify(self, callback: Callable[..., Any], args: Any) -> None:
         """Call ``callback`` with an event whose sender is this widget, as NiceGUI does."""
@@ -305,8 +294,6 @@ class IPTSRunGroupFrozenTable(ui.card):
             self._replace_table(rows)
             if not rows:
                 self._set_message(f"No runs found for {experiment}.")
-            else:
-                self._show_table_errors()
             self._ipts_input.remember(number)
         except Exception as error:  # noqa: BLE001 - surface any failure to the user
             self._replace_table([])
@@ -387,12 +374,16 @@ class IPTSRunGroupFrozenTable(ui.card):
         return self._table.groups
 
     @property
-    def group_keys(self) -> Tuple[str, ...]:
-        """The key of each group, aligned with :attr:`groups`."""
+    def group_keys(self) -> Tuple[Any, ...]:
+        """The key of each group, aligned with :attr:`groups`.
+
+        A key has the type that the grouping function returned, except that ``None``, ``NaN``, and a result that the
+        guard rejects (a non-text iterable or an unhashable value) are all ``None``.
+        """
         return self._table.group_keys
 
     @property
-    def grouping_function(self) -> Callable[[Row], str]:
+    def grouping_function(self) -> Callable[[Row], Any]:
         """The function that returns the group key of a row."""
         return self._grouping_function
 

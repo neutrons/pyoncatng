@@ -1,27 +1,113 @@
 """Helpers for grouping run rows, free of NiceGUI imports.
 
 A grouping function receives one row (the read-only mapping of one run) and returns the key of the group that the run
-belongs to.
+belongs to. The key keeps the type that the function returns. A key must be text or a scalar value:
+:func:`guard_grouping_function` replaces a non-text iterable or an unhashable value with ``None`` and logs it.
 """
 
+import functools
+import logging
+from collections.abc import Iterable
 from typing import Any, Callable, Mapping, Sequence, Tuple
 
 Row = Mapping[str, Any]
+
+# The shared logger of the package. Handlers and levels belong to the application.
+logger = logging.getLogger("PYONCATNG")
+
+# Longest text of a value in a log record, including the trailing "..." of a value that is cut.
+_MAX_VALUE_TEXT = 80
+
+_NON_TEXT_ITERABLE_MESSAGE = "Grouping function %s returned %s, a non-text iterable; the run joins the None group."
+_UNHASHABLE_MESSAGE = "Grouping function %s returned %s, an unhashable value; the run joins the None group."
+
+# Attribute that marks a function already wrapped by `guard_grouping_function`.
+_GUARDED = "_pyoncatng_guarded"
 
 # Default run-dict key holding the run ID, used by the First and Last columns.
 DEFAULT_RUN_IDKEY = "ID"
 
 
-def _as_group_key(value: Any) -> str:
-    """Convert the result of a grouping function to a group key: ``None`` becomes ``""``, otherwise ``str(value)``."""
-    return "" if value is None else str(value)
+def function_name(function: Callable[..., Any]) -> str:
+    """Return the ``__qualname__`` of ``function``, or its ``repr`` if it has none (``functools.partial``, objects)."""
+    name = getattr(function, "__qualname__", None)
+    if isinstance(name, str):
+        return name
+    try:
+        return repr(function)
+    except Exception:  # noqa: BLE001 - a callable whose __repr__ raises must not break the table
+        return type(function).__name__
 
 
-def by_pv(pv: str) -> Callable[[Row], str]:
+def short_repr(value: Any) -> str:
+    """Return ``repr(value)``, cut to at most 80 characters, the last three of a cut text being ``...``.
+
+    If ``repr`` raises, return the name of the type of ``value``, so that reporting a problem cannot cause another.
+    """
+    try:
+        text = repr(value)
+    except Exception:  # noqa: BLE001 - an object whose __repr__ raises must not break the table
+        return type(value).__name__
+    return text if len(text) <= _MAX_VALUE_TEXT else text[: _MAX_VALUE_TEXT - 3] + "..."
+
+
+def is_non_text_iterable(value: Any) -> bool:
+    """Tell whether ``value`` is an iterable other than ``str``: a tuple, list, dict, set, ``bytes``, and so on."""
+    return not isinstance(value, str) and isinstance(value, Iterable)
+
+
+def _is_unhashable(value: Any) -> bool:
+    """Tell whether ``hash(value)`` raises ``TypeError``."""
+    try:
+        hash(value)
+    except TypeError:
+        return True
+    return False
+
+
+def guard_grouping_function(function: Callable[[Row], Any]) -> Callable[[Row], Any]:
+    """Wrap a grouping function so that it returns only text or scalar keys.
+
+    A result that is a non-text iterable (a tuple, list, dict, set, ``bytes``, and so on) or an unhashable value is
+    replaced by ``None``, and one error record is written to the ``"PYONCATNG"`` logger. The record names the function
+    and the value, not the run. Any other result, including ``None`` and ``NaN``, is returned as it is and is not
+    logged. An exception of ``function`` is not caught.
+
+    The wrapper keeps the ``__qualname__`` of ``function``. A function that is already guarded is returned as it is,
+    so that applying the guard twice does not log twice.
+
+    Parameters
+    ----------
+    function
+        The grouping function to wrap.
+    """
+    # The marker holds the guarded function itself. ``functools.wraps`` copies the marker into a user's wrapper,
+    # where it points to the wrapped function, so the identity test fails and the wrapper is guarded again.
+    if getattr(function, _GUARDED, None) is function:
+        return function
+
+    @functools.wraps(function)
+    def guarded(row: Row) -> Any:
+        result = function(row)
+        if is_non_text_iterable(result):
+            logger.error(_NON_TEXT_ITERABLE_MESSAGE, function_name(function), short_repr(result))
+            return None
+        if _is_unhashable(result):
+            logger.error(_UNHASHABLE_MESSAGE, function_name(function), short_repr(result))
+            return None
+        return result
+
+    setattr(guarded, _GUARDED, guarded)
+    return guarded
+
+
+def by_pv(pv: str) -> Callable[[Row], Any]:
     """Return a grouping function that groups runs by the value of one processing variable.
 
-    Runs without a value for the processing variable (``None``) and runs whose value is the empty string share the
-    group whose key is ``""``. Whitespace is not stripped.
+    The key is the value of the processing variable as it is, so numbers stay numbers. A run without a value for the
+    processing variable (``None``) is not given the key ``""``: ``None`` and ``""`` are different keys. A value that
+    is a non-text iterable, such as a tuple, a list, or a dict, becomes ``None`` and is logged once. Whitespace is not
+    stripped.
 
     Parameters
     ----------
@@ -37,11 +123,11 @@ def by_pv(pv: str) -> Callable[[Row], str]:
     if not isinstance(pv, str) or not pv:
         raise ValueError(f"pv must be a non-empty string, got {pv!r}.")
 
-    def grouping_function(row: Row) -> str:
-        return _as_group_key(row[pv])
+    def grouping_function(row: Row) -> Any:
+        return row[pv]
 
     grouping_function.__qualname__ = f"by_pv({pv!r})"
-    return grouping_function
+    return guard_grouping_function(grouping_function)
 
 
 def run_id(row: Row, run_idkey: str) -> int:

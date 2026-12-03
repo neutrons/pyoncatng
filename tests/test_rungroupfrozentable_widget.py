@@ -20,7 +20,6 @@ from nicegui.testing import User
 
 from pyoncatng import DEFAULT_SUMMARY_COLUMNS, by_pv, max_id, min_id, value_of_first
 from pyoncatng.widgets.rungroupfrozentable import (
-    ERRORS_KEY,
     GROUP_INDEX_KEY,
     RunGroupFrozenTable,
     build_group_rows,
@@ -54,7 +53,7 @@ def _groups(rows, column: str = "Title"):
 def _group_rows(rows, column: str = "Title", summary_columns=DEFAULT_SUMMARY_COLUMNS):
     """Build the grid rows of ``rows`` grouped by the value of ``column``."""
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv(column)))
-    return build_group_rows(rows, groups, group_keys, column, summary_columns=summary_columns)[0]
+    return build_group_rows(rows, groups, group_keys, column, summary_columns=summary_columns)
 
 
 # -- unit tests: grouping -----------------------------------------------------
@@ -100,34 +99,34 @@ def test_build_groups_store_indexes_not_rows() -> None:
 
 def test_group_rows_size_first_last() -> None:
     assert _group_rows(ROWS) == [
-        {"Title": "A", "First": "123", "Last": "129", "Size": "3", GROUP_INDEX_KEY: 0, ERRORS_KEY: []},
-        {"Title": "B", "First": "125", "Last": "125", "Size": "1", GROUP_INDEX_KEY: 1, ERRORS_KEY: []},
+        {"Title": "A", "First": 123, "Last": 129, "Size": 3, GROUP_INDEX_KEY: 0},
+        {"Title": "B", "First": 125, "Last": 125, "Size": 1, GROUP_INDEX_KEY: 1},
     ]
 
 
 def test_group_rows_first_last_independent_of_order() -> None:
     rows = [{"ID": 9, "Title": "A"}, {"ID": 2, "Title": "A"}, {"ID": 5, "Title": "A"}]
     (row,) = _group_rows(rows)
-    assert (row["First"], row["Last"]) == ("2", "9")
+    assert (row["First"], row["Last"]) == (2, 9)
 
 
 def test_group_rows_cast_str_ids_to_int() -> None:
     rows = [{"ID": "10", "Title": "A"}, {"ID": "9", "Title": "A"}]
     (row,) = _group_rows(rows)
     # Compared as ints (9 < 10), not as strings ("10" < "9").
-    assert (row["First"], row["Last"]) == ("9", "10")
+    assert (row["First"], row["Last"]) == (9, 10)
 
 
 def test_group_rows_run_idkey_is_configurable() -> None:
     rows = [{"run_number": 7, "Title": "A"}, {"run_number": 3, "Title": "A"}]
     columns = (("First", min_id("run_number")), ("Last", max_id("run_number")))
     (row,) = _group_rows(rows, summary_columns=columns)
-    assert (row["First"], row["Last"]) == ("3", "7")
+    assert (row["First"], row["Last"]) == (3, 7)
 
 
 def test_group_rows_have_no_sequence_or_range() -> None:
     for row in _group_rows(ROWS):
-        assert set(row) == {"Title", "First", "Last", "Size", GROUP_INDEX_KEY, ERRORS_KEY}
+        assert set(row) == {"Title", "First", "Last", "Size", GROUP_INDEX_KEY}
         assert not any(isinstance(value, str) and "-" in value for value in row.values())
 
 
@@ -144,26 +143,35 @@ def test_column_names_follow_the_summary_columns() -> None:
 def test_group_rows_use_custom_columns_in_the_order_given() -> None:
     columns = (("Count", len), ("Sample", value_of_first("Title")), ("Last", max_id()))
     assert _group_rows(ROWS, summary_columns=columns) == [
-        {"Title": "A", "Count": "3", "Sample": "A", "Last": "129", GROUP_INDEX_KEY: 0, ERRORS_KEY: []},
-        {"Title": "B", "Count": "1", "Sample": "B", "Last": "125", GROUP_INDEX_KEY: 1, ERRORS_KEY: []},
+        {"Title": "A", "Count": 3, "Sample": "A", "Last": 129, GROUP_INDEX_KEY: 0},
+        {"Title": "B", "Count": 1, "Sample": "B", "Last": 125, GROUP_INDEX_KEY: 1},
     ]
 
 
 def test_group_rows_without_summary_columns_hold_only_the_group_key() -> None:
     assert _group_rows(ROWS, summary_columns=()) == [
-        {"Title": "A", GROUP_INDEX_KEY: 0, ERRORS_KEY: []},
-        {"Title": "B", GROUP_INDEX_KEY: 1, ERRORS_KEY: []},
+        {"Title": "A", GROUP_INDEX_KEY: 0},
+        {"Title": "B", GROUP_INDEX_KEY: 1},
     ]
 
 
-def test_group_rows_convert_any_value_with_str() -> None:
+def test_group_rows_keep_the_type_of_a_result() -> None:
     (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: 2.5),))
-    assert row["Value"] == "2.5"
+    assert row["Value"] == 2.5
 
 
-def test_group_rows_show_a_blank_cell_for_none() -> None:
-    (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: None),))
-    assert row["Value"] == ""
+def test_group_rows_keep_none_without_a_record(caplog) -> None:
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: None),))
+    assert row["Value"] is None
+    assert caplog.records == []
+
+
+def test_group_rows_keep_nan_without_a_record(caplog) -> None:
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Value", lambda _rows: float("nan")),))
+    assert row["Value"] != row["Value"]
+    assert caplog.records == []
 
 
 def test_build_group_rows_takes_the_summary_columns_by_keyword() -> None:
@@ -173,26 +181,52 @@ def test_build_group_rows_takes_the_summary_columns_by_keyword() -> None:
         build_group_rows(rows, groups, group_keys, "Title", "ID")  # type: ignore[misc]
 
 
-def test_group_rows_show_error_for_a_failing_function_and_report_it() -> None:
+def test_a_failed_cell_is_none_and_logs_one_record(caplog) -> None:
     columns = (("Bad", value_of_first("Missing")), ("Size", len))
     rows = [{"ID": 1, "Title": "A"}]
     groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", summary_columns=columns)
-    assert group_rows == [{"Title": "A", "Bad": "ERROR", "Size": "1", GROUP_INDEX_KEY: 0, ERRORS_KEY: ["Bad"]}]
-    assert errors == ["Column 'Bad', group 'A': KeyError: 'Missing'"]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        group_rows = build_group_rows(rows, groups, group_keys, "Title", summary_columns=columns)
+    assert group_rows == [{"Title": "A", "Bad": None, "Size": 1, GROUP_INDEX_KEY: 0}]
+    assert [record.getMessage() for record in caplog.records] == [
+        "Summary column 'Bad', group 'A': KeyError: 'Missing'"
+    ]
 
 
-def test_group_rows_report_a_result_that_str_cannot_convert() -> None:
+@pytest.mark.parametrize("result", [(1, 2), [1, 2], {"a": 1}, b"ab", MappingProxyType({"a": 1}), object()])
+def test_an_unshowable_result_is_none_and_logs_one_record(result, caplog) -> None:
+    columns = (("Value", lambda _rows: result),)
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=columns)
+    assert row["Value"] is None
+    assert len(caplog.records) == 1
+    message = caplog.records[0].getMessage()
+    assert "Summary column 'Value', group 'A'" in message
+    assert "<lambda>" in message
+    assert repr(result)[:40] in message
+    assert "cannot be shown" in message
+
+
+def test_an_unshowable_result_whose_repr_raises_is_none_and_names_its_type(caplog) -> None:
     class Unprintable:
-        def __str__(self) -> str:
-            raise RuntimeError("no text")
+        def __repr__(self):
+            raise RuntimeError("no repr")
 
-    columns = (("Bad", lambda _rows: Unprintable()),)
-    rows = [{"ID": 1, "Title": "A"}]
-    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(rows, groups, group_keys, "Title", summary_columns=columns)
-    assert group_rows[0]["Bad"] == "ERROR"
-    assert errors == ["Column 'Bad', group 'A': RuntimeError: no text"]
+    columns = (("Value", lambda _rows: Unprintable()),)
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=columns)
+    assert row["Value"] is None
+    assert len(caplog.records) == 1
+    assert "returned Unprintable, which cannot be shown" in caplog.records[0].getMessage()
+
+
+def test_value_of_first_on_a_list_valued_key_is_none(caplog) -> None:
+    rows = [{"ID": 1, "Title": "A", "Meta": [1, 2]}]
+    columns = (("Meta", value_of_first("Meta")),)
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows(rows, summary_columns=columns)
+    assert row["Meta"] is None
+    assert len(caplog.records) == 1
 
 
 # -- unit tests: validation ---------------------------------------------------
@@ -207,7 +241,7 @@ def test_validate_accepts_empty_rows_when_allowed() -> None:
     validate_rows([], allow_empty=True)
 
 
-@pytest.mark.parametrize("group_column", ["First", "Last", "Size", GROUP_INDEX_KEY, ERRORS_KEY])
+@pytest.mark.parametrize("group_column", ["First", "Last", "Size", GROUP_INDEX_KEY])
 def test_validate_rejects_reserved_group_column(group_column: str) -> None:
     with pytest.raises(ValueError, match="is reserved"):
         validate_group_column(group_column)
@@ -229,15 +263,52 @@ def test_compute_group_keys_wraps_a_failure_and_names_the_row() -> None:
     assert isinstance(excinfo.value.__cause__, RuntimeError)
 
 
-@pytest.mark.parametrize(("result", "key"), [(1, "1"), (None, ""), ({"a": 1}, "{'a': 1}")])
-def test_compute_group_keys_converts_results_that_are_not_strings(result, key: str) -> None:
-    assert compute_group_keys([{"ID": 1}], lambda _row: result) == (key,)
+@pytest.mark.parametrize("result", [1, 2.5, True, "x", None, ""])
+def test_compute_group_keys_keeps_the_type_of_the_results(result) -> None:
+    keys = compute_group_keys([{"ID": 1}], lambda _row: result)
+    assert keys == (result,)
+    assert type(keys[0]) is type(result)
 
 
-@pytest.mark.parametrize(("values", "key"), [((1, "1"), "1"), ((None, ""), "")])
-def test_values_with_the_same_string_form_share_a_group(values, key: str) -> None:
+def test_compute_group_keys_gives_none_to_a_non_text_iterable_and_logs_it(caplog) -> None:
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        keys = compute_group_keys([{"ID": 1}], lambda _row: {"a": 1})
+    assert keys == (None,)
+    assert len(caplog.records) == 1
+
+
+def test_compute_group_keys_of_no_rows_does_not_need_a_function() -> None:
+    assert compute_group_keys([], None) == ()
+
+
+@pytest.mark.parametrize("values", [(1, "1"), (None, "")])
+def test_values_with_the_same_string_form_are_separate_groups(values) -> None:
     rows = [{"ID": 1, "v": values[0]}, {"ID": 2, "v": values[1]}]
-    assert build_groups(compute_group_keys(rows, lambda row: row["v"])) == (((0, 1),), (key,))
+    groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert groups == ((0,), (1,))
+    assert keys == values
+
+
+class _FloatSubclass(float):
+    pass
+
+
+def test_none_and_nan_keys_form_one_group_without_a_record(caplog) -> None:
+    nan = float("nan")
+    values = ["A", None, "B", nan, float("nan"), _FloatSubclass("nan"), "A"]
+    rows = [{"ID": index, "v": value} for index, value in enumerate(values)]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert keys == ("A", None, "B")
+    assert groups == ((0, 6), (1, 3, 4, 5), (2,))
+    assert caplog.records == []
+
+
+def test_an_infinite_key_is_not_a_missing_value() -> None:
+    rows = [{"ID": 1, "v": float("inf")}, {"ID": 2, "v": None}, {"ID": 3, "v": float("inf")}]
+    groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert groups == ((0, 2), (1,))
+    assert keys == (float("inf"), None)
 
 
 def test_validate_group_column_rejects_only_the_given_labels() -> None:
@@ -267,7 +338,6 @@ def test_validate_summary_columns_rejects_a_malformed_value(summary_columns) -> 
         ([("A", len), ("A", len)], "repeated"),
         ([("Title", len)], "reserved"),
         ([(GROUP_INDEX_KEY, len)], "reserved"),
-        ([(ERRORS_KEY, len)], "reserved"),
         ([("A", "len")], "must be callable"),
     ],
 )
@@ -349,8 +419,8 @@ async def test_renders_one_row_per_group(user: User) -> None:
     await user.open("/rungroupfrozentable")
     await user.should_see(kind=RunGroupFrozenTable)
     assert _table(user).options["rowData"] == [
-        {"Title": "A", "First": "123", "Last": "129", "Size": "3", GROUP_INDEX_KEY: 0, ERRORS_KEY: []},
-        {"Title": "B", "First": "125", "Last": "125", "Size": "1", GROUP_INDEX_KEY: 1, ERRORS_KEY: []},
+        {"Title": "A", "First": 123, "Last": 129, "Size": 3, GROUP_INDEX_KEY: 0},
+        {"Title": "B", "First": 125, "Last": 125, "Size": 1, GROUP_INDEX_KEY: 1},
     ]
 
 
@@ -504,8 +574,8 @@ async def test_first_column_shows_the_key_not_the_raw_value(user: User) -> None:
     rows = [{"ID": 1, "v": 1}, {"ID": 2, "v": "1"}, {"ID": 3, "v": None}, {"ID": 4, "v": ""}]
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
-    assert widget.group_keys == ("1", "")
-    assert [row["Value"] for row in widget._table.options["rowData"]] == ["1", ""]
+    assert widget.group_keys == (1, "1", None, "")
+    assert [row["Value"] for row in widget._table.options["rowData"]] == [1, "1", None, ""]
 
 
 async def test_group_column_may_contain_dots(user: User) -> None:
@@ -516,7 +586,7 @@ async def test_group_column_may_contain_dots(user: User) -> None:
     options = widget._table.options
     assert options["suppressFieldDotNotation"] is True
     assert [column["field"] for column in options["columnDefs"]][0] == "motor.readX"
-    assert [row["motor.readX"] for row in options["rowData"]] == ["2.5", "7"]
+    assert [row["motor.readX"] for row in options["rowData"]] == [2.5, 7]
 
 
 async def test_selected_group_indexes(user: User, monkeypatch) -> None:
@@ -643,7 +713,6 @@ def _fields(widget: RunGroupFrozenTable) -> list:
 async def test_default_summary_columns_are_exposed(user: User) -> None:
     widget = await _make(user)
     assert widget.summary_columns == DEFAULT_SUMMARY_COLUMNS
-    assert widget.errors == ()
     assert _fields(widget) == ["Title", "First", "Last", "Size"]
 
 
@@ -653,11 +722,10 @@ async def test_custom_columns_appear_in_the_order_given(user: User) -> None:
     assert _fields(widget) == ["Title", "Count", "Run", "Last"]
     assert widget._table.options["rowData"][0] == {
         "Title": "A",
-        "Count": "3",
+        "Count": 3,
         "Run": "r123",
-        "Last": "129",
+        "Last": 129,
         GROUP_INDEX_KEY: 0,
-        ERRORS_KEY: [],
     }
     assert widget.summary_columns == columns
 
@@ -744,42 +812,39 @@ async def test_custom_run_idkey_works_with_columns_built_for_it(user: User) -> N
             run_idkey="Run",
             summary_columns=(("First", min_id("Run")), ("Last", max_id("Run")), ("Size", len)),
         )
-    assert widget._table.options["rowData"][0]["First"] == "3"
-    assert widget.errors == ()
+    assert widget._table.options["rowData"][0]["First"] == 3
 
 
-async def test_a_failing_function_shows_error_and_fills_errors(user: User, logged_errors) -> None:
+async def test_a_failing_function_leaves_empty_cells_and_logs_each_cell(user: User, logged_errors) -> None:
     columns = (("Bad", value_of_first("Missing")), ("Size", len))
     widget = await _make(user, summary_columns=columns)
     grid = widget._table.options["rowData"]
-    assert [(row["Bad"], row["Size"], row[ERRORS_KEY]) for row in grid] == [
-        ("ERROR", "3", ["Bad"]),
-        ("ERROR", "1", ["Bad"]),
-    ]
-    assert widget.errors == (
-        "Column 'Bad', group 'A': KeyError: 'Missing'",
-        "Column 'Bad', group 'B': KeyError: 'Missing'",
-    )
+    assert [(row["Bad"], row["Size"]) for row in grid] == [(None, 3), (None, 1)]
     assert [record.getMessage() for record in logged_errors.records] == [
-        "Column 'Bad': 2 of 2 groups could not be computed. First: group 'A': KeyError: 'Missing'"
+        "Summary column 'Bad', group 'A': KeyError: 'Missing'",
+        "Summary column 'Bad', group 'B': KeyError: 'Missing'",
     ]
 
 
-@pytest.mark.usefixtures("logged_errors")
-async def test_errors_is_read_only_and_a_tuple(user: User) -> None:
-    widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")),))
-    assert isinstance(widget.errors, tuple)
-    for name in ("errors", "summary_columns"):
-        with pytest.raises(AttributeError):
-            setattr(widget, name, ())
-
-
-async def test_failed_cells_are_shown_in_red(user: User) -> None:
+async def test_summary_columns_are_read_only_and_the_error_channels_are_gone(user: User) -> None:
     widget = await _make(user)
-    column_defs = widget._table.options["columnDefs"]
-    assert "cellClassRules" not in column_defs[0]
-    for column_def in column_defs[1:]:
-        assert column_def["cellClassRules"] == {"text-negative": "data._errors.includes(colDef.field)"}
+    with pytest.raises(AttributeError):
+        widget.summary_columns = ()  # type: ignore[misc]
+    assert not hasattr(widget, "errors")
+    for column_def in widget._table.options["columnDefs"]:
+        assert "cellClassRules" not in column_def
+    assert all("_errors" not in row for row in widget._table.options["rowData"])
+
+
+async def test_the_errors_name_is_not_reserved(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        as_column = RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="_errors")
+        as_label = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", summary_columns=(("_errors", len),)
+        )
+    assert as_column.group_column == "_errors"
+    assert [column["field"] for column in as_label._table.options["columnDefs"]] == ["Title", "_errors"]
 
 
 async def test_empty_accepts_a_custom_run_idkey(user: User) -> None:
@@ -798,7 +863,7 @@ async def test_empty_rejects_columns_built_for_another_run_idkey(user: User) -> 
         RunGroupFrozenTable.empty(group_column="Title", run_idkey="Run")
 
 
-def test_group_rows_survive_an_exception_whose_text_cannot_be_computed() -> None:
+def test_group_rows_survive_an_exception_whose_text_cannot_be_computed(caplog) -> None:
     class UnprintableError(Exception):
         def __str__(self) -> str:
             raise RuntimeError("no text")
@@ -806,10 +871,27 @@ def test_group_rows_survive_an_exception_whose_text_cannot_be_computed() -> None
     def fail(_rows):
         raise UnprintableError()
 
-    rows = [{"ID": 1, "Title": "A"}]
-    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
-    group_rows, errors = build_group_rows(
-        rows, groups, group_keys, "Title", summary_columns=(("Bad", fail), ("Size", len))
-    )
-    assert (group_rows[0]["Bad"], group_rows[0]["Size"]) == ("ERROR", "1")
-    assert errors == ["Column 'Bad', group 'A': UnprintableError"]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=(("Bad", fail), ("Size", len)))
+    assert (row["Bad"], row["Size"]) == (None, 1)
+    assert [record.getMessage() for record in caplog.records] == ["Summary column 'Bad', group 'A': UnprintableError"]
+
+
+async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "v": "a"}, {"ID": 2, "v": [1, 2]}, {"ID": 3, "v": "a"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=lambda row: row["v"], group_column="Value")
+    assert widget.group_keys == ("a", None)
+    assert widget.groups == ((0, 2), (1,))
+    assert len(logged_errors.records) == 1
+
+
+async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "v": (1, 2)}, {"ID": 2, "v": "a"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
+    assert widget.group_keys == (None, "a")
+    assert [record.name for record in logged_errors.records] == ["PYONCATNG"]
+    assert "by_pv('v')" in logged_errors.records[0].getMessage()

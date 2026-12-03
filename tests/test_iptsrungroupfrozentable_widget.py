@@ -16,9 +16,9 @@ from nicegui.events import GenericEventArguments, handle_event
 from nicegui.testing import User
 
 from pyoncatng import DEFAULT_SUMMARY_COLUMNS, by_pv, max_id, min_id, value_of_first
-from pyoncatng.widgets.iptsrungroupfrozentable import MAX_ERROR_LINES, IPTSRunGroupFrozenTable, _validate_construction
+from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable, _validate_construction
 from pyoncatng.widgets.iptstable import DEFAULT_PROCESSING_VARIABLES, IPTSTable
-from pyoncatng.widgets.rungroupfrozentable import ERRORS_KEY, GROUP_INDEX_KEY, RunGroupFrozenTable
+from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
 
 TITLE = ("Title", "datafiles.raw.metadata.entry.title")
@@ -138,8 +138,8 @@ async def test_load_groups_the_runs(user: User) -> None:
     assert inner.groups == ((0, 1, 3), (2,))
     assert [row["ID"] for row in inner.rows] == [130, 128, 129, 127]
     assert inner._table.options["rowData"] == [
-        {"Title": "A", "First": "127", "Last": "130", "Size": "3", "_group_index": 0, ERRORS_KEY: []},
-        {"Title": "B", "First": "129", "Last": "129", "Size": "1", "_group_index": 1, ERRORS_KEY: []},
+        {"Title": "A", "First": 127, "Last": 130, "Size": 3, "_group_index": 0},
+        {"Title": "B", "First": 129, "Last": 129, "Size": 1, "_group_index": 1},
     ]
 
 
@@ -592,8 +592,8 @@ async def test_runs_without_a_title_form_one_group_with_a_blank_key(user: User) 
     await _load(widget, [RUNS[0], {"id": 126}, {"id": 125}])
 
     assert widget.groups == ((0,), (1, 2))
-    assert widget.group_keys == ("A", "")
-    assert _inner(user)._table.options["rowData"][1]["Title"] == ""
+    assert widget.group_keys == ("A", None)
+    assert _inner(user)._table.options["rowData"][1]["Title"] is None
 
 
 async def test_a_mistyped_variable_is_reported_by_the_load(user: User) -> None:
@@ -751,11 +751,10 @@ async def test_custom_columns_appear_in_the_empty_and_the_loaded_table(user: Use
     assert _fields(widget) == ["Title", "Count", "Early", "Late"]
     assert widget._table._table.options["rowData"][0] == {
         "Title": "A",
-        "Count": "3",
-        "Early": "127",
-        "Late": "130",
+        "Count": 3,
+        "Early": 127,
+        "Late": 130,
         GROUP_INDEX_KEY: 0,
-        ERRORS_KEY: [],
     }
 
 
@@ -788,49 +787,36 @@ async def test_constructor_rejects_bad_summary_columns(user: User, summary_colum
         )
 
 
-async def test_failed_cells_are_listed_in_the_message_area(user: User, logged_errors) -> None:
+async def test_failed_cells_leave_the_message_area_empty_and_are_logged(user: User, logged_errors) -> None:
     widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")), ("Size", len)))
     widget._ipts_input.value = "24703"
     await widget._on_load()
-    assert (
-        widget._message.text
-        == "Column 'Bad', group 'A': KeyError: 'Missing'\nColumn 'Bad', group 'B': KeyError: 'Missing'"
-    )
-    assert widget._message.visible
-    assert [row["Bad"] for row in widget._table._table.options["rowData"]] == ["ERROR", "ERROR"]
-    assert [row["Size"] for row in widget._table._table.options["rowData"]] == ["3", "1"]
-    assert len(logged_errors.records) == 1
+    assert widget._message.text == ""
+    assert not widget._message.visible
+    assert [row["Bad"] for row in widget._table._table.options["rowData"]] == [None, None]
+    assert [row["Size"] for row in widget._table._table.options["rowData"]] == [3, 1]
+    assert [record.getMessage() for record in logged_errors.records] == [
+        "Summary column 'Bad', group 'A': KeyError: 'Missing'",
+        "Summary column 'Bad', group 'B': KeyError: 'Missing'",
+    ]
 
 
-async def test_the_message_area_lists_at_most_five_failures(user: User, logged_errors) -> None:
+async def test_each_failed_cell_of_a_large_load_is_logged(user: User, logged_errors) -> None:
     runs = [{"id": number, "datafiles.raw.metadata.entry.title": f"T{number}"} for number in range(10, 18)]
     widget = await _make(user, summary_columns=(("Bad", value_of_first("Missing")),))
     widget._agent.run_result = runs
     widget._ipts_input.value = "24703"
     await widget._on_load()
-    lines = widget._message.text.split("\n")
-    assert len(lines) == MAX_ERROR_LINES + 1
-    assert lines[:MAX_ERROR_LINES] == list(widget._table.errors[:MAX_ERROR_LINES])
-    assert lines[-1] == "and 3 more."
-    assert len(logged_errors.records) == 1
-    assert "8 of 8 groups" in logged_errors.records[0].getMessage()
+    assert widget._message.text == ""
+    assert len(logged_errors.records) == 8
 
 
-async def test_the_next_load_clears_the_failure_messages(user: User, logged_errors) -> None:
-    # Fails for the groups whose largest run ID is 130, which are those of ``RUNS``.
-    columns = (("Bad", lambda rows: 10 // (max(row["ID"] for row in rows) - 130)),)
-    widget = await _make(user, summary_columns=columns)
-    widget._agent.run_result = RUNS_OTHER
+async def test_the_message_area_still_reports_a_load_with_no_runs(user: User) -> None:
+    widget = await _make(user)
+    widget._agent.run_result = []
     widget._ipts_input.value = "24703"
     await widget._on_load()
-    assert widget._message.text == ""
-    widget._agent.run_result = RUNS
-    await widget._on_load()
-    assert widget._message.text.startswith("Column 'Bad'")
-    widget._agent.run_result = []
-    await widget._on_load()
     assert widget._message.text == "No runs found for IPTS-24703."
-    assert len(logged_errors.records) == 1
 
 
 async def test_the_message_area_stays_below_the_table(user: User) -> None:
