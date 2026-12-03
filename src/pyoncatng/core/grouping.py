@@ -28,7 +28,7 @@ _GUARDED = "_pyoncatng_guarded"
 DEFAULT_RUN_IDKEY = "ID"
 
 
-def _function_name(function: Callable[..., Any]) -> str:
+def function_name(function: Callable[..., Any]) -> str:
     """Return the ``__qualname__`` of ``function``, or its ``repr`` if it has none (``functools.partial``, objects)."""
     name = getattr(function, "__qualname__", None)
     if isinstance(name, str):
@@ -39,7 +39,7 @@ def _function_name(function: Callable[..., Any]) -> str:
         return type(function).__name__
 
 
-def _short_repr(value: Any) -> str:
+def short_repr(value: Any) -> str:
     """Return ``repr(value)``, cut to at most 80 characters, the last three of a cut text being ``...``.
 
     If ``repr`` raises, return the name of the type of ``value``, so that reporting a problem cannot cause another.
@@ -51,7 +51,7 @@ def _short_repr(value: Any) -> str:
     return text if len(text) <= _MAX_VALUE_TEXT else text[: _MAX_VALUE_TEXT - 3] + "..."
 
 
-def _is_non_text_iterable(value: Any) -> bool:
+def is_non_text_iterable(value: Any) -> bool:
     """Tell whether ``value`` is an iterable other than ``str``: a tuple, list, dict, set, ``bytes``, and so on."""
     return not isinstance(value, str) and isinstance(value, Iterable)
 
@@ -89,11 +89,11 @@ def guard_grouping_function(function: Callable[[Row], Any]) -> Callable[[Row], A
     @functools.wraps(function)
     def guarded(row: Row) -> Any:
         result = function(row)
-        if _is_non_text_iterable(result):
-            logger.error(_NON_TEXT_ITERABLE_MESSAGE, _function_name(function), _short_repr(result))
+        if is_non_text_iterable(result):
+            logger.error(_NON_TEXT_ITERABLE_MESSAGE, function_name(function), short_repr(result))
             return None
         if _is_unhashable(result):
-            logger.error(_UNHASHABLE_MESSAGE, _function_name(function), _short_repr(result))
+            logger.error(_UNHASHABLE_MESSAGE, function_name(function), short_repr(result))
             return None
         return result
 

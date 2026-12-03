@@ -41,11 +41,11 @@ from pyoncatng.core.grouping import (
     DEFAULT_RUN_IDKEY,
     DEFAULT_SUMMARY_COLUMNS,
     Row,
-    _function_name,
-    _is_non_text_iterable,
-    _short_repr,
+    function_name,
     guard_grouping_function,
+    is_non_text_iterable,
     run_id,
+    short_repr,
 )
 from pyoncatng.widgets.runtable import RunTable
 
@@ -286,7 +286,7 @@ def _describe(error: Exception) -> str:
 
 def _is_showable(value: Any) -> bool:
     """Tell whether ``value`` can be sent to the grid: not a non-text iterable, and serializable to JSON."""
-    if _is_non_text_iterable(value):
+    if is_non_text_iterable(value):
         return False
     try:
         dumps(value)
@@ -341,7 +341,7 @@ def build_group_rows(
                 value = None
             else:
                 if not _is_showable(value):
-                    logger.error(_UNSHOWABLE_CELL_MESSAGE, label, key, _function_name(function), _short_repr(value))
+                    logger.error(_UNSHOWABLE_CELL_MESSAGE, label, key, function_name(function), short_repr(value))
                     value = None
             grid_row[label] = value
         grid_row[GROUP_INDEX_KEY] = group_index
