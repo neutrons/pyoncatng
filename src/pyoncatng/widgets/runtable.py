@@ -2,13 +2,18 @@
 
 Displays one **row per run** and one **column per processing variable** (PV),
 backed by AG Grid (:class:`nicegui.ui.aggrid`). The grid is deliberately locked
-down to read-only browsing of a fixed run ordering, while still letting the user
-*select* rows:
+down to read-only browsing, while still letting the user *sort* the rows and
+*select* them:
 
 * **Read-only cells** -- no inline editing, so the user cannot change a value.
-* **No row sorting** -- header clicks do not reorder the rows, so the rows stay
-  in exactly the order of the ``rows`` passed in.
-* **No row dragging** -- the row order is fixed.
+* **Sortable columns** -- a click on a header sorts the rows in ascending order
+  and a second click in descending order. One column sorts at a time. A column
+  sorts by numeric value when every non-blank value in it is a number, and as
+  text otherwise. Blank cells (``None``, ``NaN``, infinite values, and text with
+  only whitespace) come last in both directions. A new table, and a table that
+  gets new rows with :meth:`RunTable.set_rows`, shows the rows by decreasing
+  value of the key column. The ``rows`` passed in are never reordered.
+* **No row dragging** -- the user cannot move a row.
 * **Draggable columns** -- columns can be reordered by dragging their headers
   left/right, *except* the key column (``run_number`` by default), which is
   locked to the leftmost position so no column can be dragged ahead of it.
@@ -28,12 +33,14 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from nicegui import ui
 
-# Applied to every column. Cells are read-only and header clicks never sort, so
-# neither the values nor the row order can be changed by the user. Columns stay
-# resizable and (by default) movable.
+from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR, is_number_column
+
+# Applied to every column. Cells are read-only, so the user cannot change a value, but a header click sorts the rows:
+# first ascending, then descending. Columns stay resizable and (by default) movable.
 DEFAULT_COL_DEF: Dict[str, Any] = {
     "editable": False,
-    "sortable": False,
+    "sortable": True,
+    "sortingOrder": ["asc", "desc"],
     "resizable": True,
 }
 
@@ -53,7 +60,8 @@ class RunTable(ui.aggrid):
         name is used as the column field, the header label, and the row-dict key.
     rows : sequence of dict, optional
         One dict per run, keyed by PV name; a missing key renders as an empty
-        cell. Defaults to no rows. Rows render in the given order and stay put.
+        cell. Defaults to no rows. The grid shows them by decreasing value of
+        ``key_column`` until the user sorts another column.
     key_column : str, optional
         The PV pinned to the leftmost, non-draggable column. Defaults to
         ``"run_number"``.
@@ -76,13 +84,20 @@ class RunTable(ui.aggrid):
     def build_column_defs(
         columns: Sequence[str],
         key_column: str = DEFAULT_KEY_COLUMN,
+        rows: Sequence[Row] = (),
     ) -> List[Dict[str, Any]]:
         """Build the AG Grid ``columnDefs`` for ``columns``.
 
         The key column is emitted **first** and locked to the left edge
         (``lockPosition`` + ``suppressMovable``), so it cannot be dragged and no
-        other column can be dragged ahead of it. The remaining columns keep the
-        order given in ``columns`` and stay draggable.
+        other column can be dragged ahead of it. It is also sorted by decreasing
+        value when the grid is created. The remaining columns keep the order
+        given in ``columns`` and stay draggable.
+
+        Each column gets the comparator for numbers or the one for text, chosen
+        from the values that ``rows`` holds for it (see
+        :func:`~pyoncatng.widgets.sorting.is_number_column`). Without ``rows``,
+        every column sorts as text.
 
         Raises
         ------
@@ -97,17 +112,26 @@ class RunTable(ui.aggrid):
             # Duplicate fields would bind several columns to the same value.
             raise ValueError(f"columns must be unique, got: {columns}.")
 
-        # Key column first and locked left, regardless of its slot in `columns`.
+        def comparator(field: str) -> str:
+            return NUMBER_COMPARATOR if is_number_column(row.get(field) for row in rows) else TEXT_COMPARATOR
+
+        # Key column first and locked left, regardless of its slot in `columns`, and sorted by decreasing value.
         defs: List[Dict[str, Any]] = [
             {
                 "field": key_column,
                 "headerName": key_column,
                 "lockPosition": "left",
                 "suppressMovable": True,
+                "sort": "desc",
+                ":comparator": comparator(key_column),
             }
         ]
         # Remaining columns in their given order; movable, read-only by default.
-        defs.extend({"field": field, "headerName": field} for field in columns if field != key_column)
+        defs.extend(
+            {"field": field, "headerName": field, ":comparator": comparator(field)}
+            for field in columns
+            if field != key_column
+        )
         return defs
 
     @classmethod
@@ -120,12 +144,16 @@ class RunTable(ui.aggrid):
         """Assemble the full AG Grid options dict backing the widget.
 
         Rows are shallow-copied so later external mutation of the caller's list
-        does not silently change the grid (and vice versa).
+        does not silently change the grid (and vice versa). They keep the order
+        given: the grid sorts them by the key column.
         """
+        row_data = [dict(row) for row in (rows or [])]
         return {
-            "columnDefs": cls.build_column_defs(columns, key_column),
-            "rowData": [dict(row) for row in (rows or [])],
-            "defaultColDef": dict(DEFAULT_COL_DEF),
+            "columnDefs": cls.build_column_defs(columns, key_column, rows=row_data),
+            "rowData": row_data,
+            "defaultColDef": {**DEFAULT_COL_DEF, "sortingOrder": list(DEFAULT_COL_DEF["sortingOrder"])},
+            # One column sorts at a time: a Shift + click on a header does not add a second sort key.
+            "suppressMultiSort": True,
             # No column opts into rowDrag, but forbid row dragging explicitly so
             # the row order stays fixed even if a column later enables it.
             "suppressRowDrag": True,
@@ -152,8 +180,15 @@ class RunTable(ui.aggrid):
     # -- data updates -------------------------------------------------------
 
     def set_rows(self, rows: Sequence[Row]) -> None:
-        """Replace the displayed rows (order preserved) and refresh the grid."""
-        self.options["rowData"] = [dict(row) for row in rows]
+        """Replace the displayed rows and refresh the grid.
+
+        The grid is rebuilt, so the selection and any sort chosen by the user are cleared, and the rows appear by
+        decreasing value of the key column. The columns are classified again, as numbers or as text, from the new rows.
+        The order of ``rows`` is not changed.
+        """
+        row_data = [dict(row) for row in rows]
+        self.options["columnDefs"] = self.build_column_defs(self._columns, self._key_column, rows=row_data)
+        self.options["rowData"] = row_data
         self.update()
 
     # -- selection ----------------------------------------------------------

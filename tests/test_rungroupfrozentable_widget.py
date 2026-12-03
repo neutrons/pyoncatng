@@ -34,6 +34,7 @@ from pyoncatng.widgets.rungroupfrozentable import (
     validate_summary_columns,
 )
 from pyoncatng.widgets.runtable import RunTable
+from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
 
 # Title "A" at indexes 0, 1, 3 (IDs out of order and non-consecutive); Title "B"
 # at index 2 with a str ID.
@@ -487,10 +488,14 @@ async def test_locks_group_column_and_keeps_runtable_options(user: User) -> None
     assert opts["columnDefs"][0]["lockPosition"] == "left"
     assert opts["columnDefs"][0]["suppressMovable"] is True
     assert opts["defaultColDef"]["editable"] is False
-    assert opts["defaultColDef"]["sortable"] is False
+    assert opts["defaultColDef"]["sortable"] is True
     assert opts["suppressRowDrag"] is True
     assert opts["rowSelection"]["mode"] == "multiRow"
     assert opts["rowSelection"]["enableClickSelection"] is True
+    # The group column opens sorted by decreasing key; the integer summary columns sort by number.
+    assert opts["columnDefs"][0]["sort"] == "desc"
+    assert opts["columnDefs"][0][":comparator"] == TEXT_COMPARATOR
+    assert opts["columnDefs"][3][":comparator"] == NUMBER_COMPARATOR
 
 
 async def test_rows_are_read_only_copies(user: User) -> None:

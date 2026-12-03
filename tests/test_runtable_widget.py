@@ -4,17 +4,21 @@ Two layers:
 
 * **Unit tests** on the pure option builders (``build_column_defs`` /
   ``build_options``), which need no UI context and assert every locked-down
-  behavior (read-only, no sort, no row drag, key column first & locked).
+  behavior (read-only, sortable columns, no row drag, key column first & locked).
 * **Widget tests** via NiceGUI's in-process ``user`` simulation, asserting the
   page renders and the live element carries the expected options. AG Grid cell
   content is rendered client-side and is not visible to the simulation, so the
   data is verified through the element's ``options`` rather than ``should_see``.
 """
 
+from decimal import Decimal
+
+import numpy
 import pytest
 from nicegui.testing import User
 
 from pyoncatng.widgets.runtable import DEFAULT_COL_DEF, RunTable
+from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
 
 # -- unit tests: build_column_defs --------------------------------------------
 
@@ -65,9 +69,21 @@ def test_options_cells_read_only() -> None:
     assert opts["defaultColDef"]["editable"] is False
 
 
-def test_options_no_row_sorting() -> None:
+def test_options_columns_sort_ascending_then_descending() -> None:
     opts = RunTable.build_options(["run_number"], rows=None)
-    assert opts["defaultColDef"]["sortable"] is False
+    assert opts["defaultColDef"]["sortable"] is True
+    assert opts["defaultColDef"]["sortingOrder"] == ["asc", "desc"]
+
+
+def test_options_sorting_order_is_a_copy_of_the_constant() -> None:
+    opts = RunTable.build_options(["run_number"], rows=None)
+    opts["defaultColDef"]["sortingOrder"].append("changed")
+    assert DEFAULT_COL_DEF["sortingOrder"] == ["asc", "desc"]
+
+
+def test_options_sort_one_column_at_a_time() -> None:
+    opts = RunTable.build_options(["run_number"], rows=None)
+    assert opts["suppressMultiSort"] is True
 
 
 def test_options_no_row_dragging() -> None:
@@ -95,11 +111,10 @@ def test_options_multiple_row_selection() -> None:
 
 
 def test_options_selection_does_not_relax_lockdowns() -> None:
-    # Enabling selection must leave read-only / no-sort / no-drag intact.
+    # Enabling selection must leave read-only / no-drag intact.
     opts = RunTable.build_options(["run_number"], rows=None)
     assert opts["rowSelection"]["mode"] == "multiRow"
     assert opts["defaultColDef"]["editable"] is False
-    assert opts["defaultColDef"]["sortable"] is False
     assert opts["suppressRowDrag"] is True
 
 
@@ -121,9 +136,61 @@ def test_options_empty_rows_default() -> None:
     assert opts["rowData"] == []
 
 
-def test_default_col_def_constant_is_locked_down() -> None:
+def test_default_col_def_constant_is_read_only_and_sortable() -> None:
     assert DEFAULT_COL_DEF["editable"] is False
-    assert DEFAULT_COL_DEF["sortable"] is False
+    assert DEFAULT_COL_DEF["sortable"] is True
+
+
+# -- unit tests: sorting ------------------------------------------------------
+
+
+def test_only_the_key_column_is_sorted_initially_and_in_descending_order() -> None:
+    defs = RunTable.build_column_defs(["a", "b", "c"], key_column="b")
+    assert [d.get("sort") for d in defs] == ["desc", None, None]
+
+
+def test_options_keep_the_input_order_of_the_rows() -> None:
+    # The grid sorts by the key column, so the rows handed to it are not reordered.
+    rows = [{"run_number": 1}, {"run_number": 3}, {"run_number": 2}]
+    opts = RunTable.build_options(["run_number"], rows=rows)
+    assert [r["run_number"] for r in opts["rowData"]] == [1, 3, 2]
+
+
+def test_columns_sort_as_text_without_rows() -> None:
+    defs = RunTable.build_column_defs(["run_number", "title"])
+    assert [d[":comparator"] for d in defs] == [TEXT_COMPARATOR, TEXT_COMPARATOR]
+
+
+@pytest.mark.parametrize(
+    "values, is_number",
+    [
+        ([3, 1, 2], True),
+        ([3, 1.5, 2], True),
+        ([numpy.int64(3), numpy.int64(1)], True),
+        ([Decimal("3.5"), Decimal("1")], True),
+        ([3, None, 2], True),
+        ([3, float("nan"), float("inf"), -float("inf")], True),
+        ([3, "  ", ""], True),
+        ([1, "2"], False),
+        (["1", "2"], False),
+        ([1, "a"], False),
+        ([True, False], False),
+        ([1, True], False),
+        ([None, float("nan"), "  "], False),
+        ([], False),
+        ([2**70, 1], False),
+    ],
+)
+def test_column_sorts_by_number_only_when_every_value_is_a_number(values: list, is_number: bool) -> None:
+    rows = [{"x": value} for value in values]
+    defs = RunTable.build_column_defs(["x"], key_column="x", rows=rows)
+    assert defs[0][":comparator"] == (NUMBER_COMPARATOR if is_number else TEXT_COMPARATOR)
+
+
+def test_row_without_the_column_counts_as_blank() -> None:
+    rows = [{"a": 1, "b": 5}, {"a": 2}]
+    defs = RunTable.build_column_defs(["a", "b"], key_column="a", rows=rows)
+    assert [d[":comparator"] for d in defs] == [NUMBER_COMPARATOR, NUMBER_COMPARATOR]
 
 
 # -- widget tests: live element via the user simulation -----------------------
@@ -139,7 +206,7 @@ async def test_runtable_element_options_wired(user: User) -> None:
     grid = next(iter(user.find(RunTable).elements))
     opts = grid.options
     assert opts["defaultColDef"]["editable"] is False
-    assert opts["defaultColDef"]["sortable"] is False
+    assert opts["defaultColDef"]["sortable"] is True
     assert opts["suppressRowDrag"] is True
     assert opts["rowSelection"]["mode"] == "multiRow"
     assert opts["rowSelection"]["enableClickSelection"] is True
@@ -166,6 +233,18 @@ async def test_runtable_set_rows_preserves_order(user: User) -> None:
     grid = next(iter(user.find(RunTable).elements))
     grid.set_rows([{"run_number": 9}, {"run_number": 7}, {"run_number": 8}])
     assert [r["run_number"] for r in grid.options["rowData"]] == [9, 7, 8]
+
+
+async def test_runtable_set_rows_classifies_the_columns_again(user: User) -> None:
+    await user.open("/runtable-empty")
+    grid = next(iter(user.find(RunTable).elements))
+    assert grid.options["columnDefs"][0][":comparator"] == TEXT_COMPARATOR
+    grid.set_rows([{"run_number": 9}, {"run_number": 10}])
+    assert grid.options["columnDefs"][0][":comparator"] == NUMBER_COMPARATOR
+    assert grid.options["columnDefs"][0]["sort"] == "desc"
+    grid.set_rows([{"run_number": "9"}, {"run_number": "10"}])
+    assert grid.options["columnDefs"][0][":comparator"] == TEXT_COMPARATOR
+    assert grid.options["columnDefs"][0]["sort"] == "desc"
 
 
 async def test_runtable_on_selection_change_fires_handler(user: User, monkeypatch) -> None:

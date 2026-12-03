@@ -9,7 +9,14 @@ and the grid keeps their input order.
 The comparators are Python strings, each holding one arrow-function expression. NiceGUI turns a column property
 whose name starts with a colon, such as ``":comparator"``, into a function with ``new Function("return (" + source
 + ")")()``. Only ES2015 syntax is used, so that the same source runs under any Node.js in the tests.
+
+A column sorts by numeric value only when every non-blank value that the grid receives is a number, and as text
+otherwise. :func:`is_number_column` makes this decision.
 """
+
+from typing import Any, Iterable
+
+from nicegui.json import dumps, loads
 
 _COMPARATOR_TEMPLATE = """(valueA, valueB, nodeA, nodeB, isDescending) => {
   const isBlank = (value) =>
@@ -32,3 +39,30 @@ TEXT_COMPARATOR = _COMPARATOR_TEMPLATE.replace(
     "  const textB = String(valueB);\n"
     "  return textA < textB ? -1 : (textA > textB ? 1 : 0);",
 )
+
+
+def _is_blank(value: Any) -> bool:
+    """Tell whether a value that the grid received is blank: ``None``, or text with only whitespace."""
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def is_number_column(values: Iterable[Any]) -> bool:
+    """Tell whether a column sorts by numeric value.
+
+    The values are serialized and read back with the JSON functions of NiceGUI, so the decision is made on the values
+    as the grid receives them: ``numpy.int64`` and ``Decimal`` arrive as numbers, while ``NaN`` and infinite values
+    arrive as ``None``. A column is numeric when it has at least one non-blank value and every non-blank value is an
+    ``int`` or a ``float`` that is not a ``bool``. A column with only blank values, and a column whose values cannot be
+    serialized, are text.
+
+    Parameters
+    ----------
+    values : Iterable
+        The value of the column in each row, ``None`` for a row without the column.
+    """
+    try:
+        received = loads(dumps(list(values)))
+    except (TypeError, ValueError):
+        return False
+    present = [value for value in received if not _is_blank(value)]
+    return bool(present) and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in present)
