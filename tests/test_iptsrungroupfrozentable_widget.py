@@ -592,8 +592,8 @@ async def test_runs_without_a_title_form_one_group_with_a_blank_key(user: User) 
     await _load(widget, [RUNS[0], {"id": 126}, {"id": 125}])
 
     assert widget.groups == ((0,), (1, 2))
-    assert widget.group_keys == ("A", "")
-    assert _inner(user)._table.options["rowData"][1]["Title"] == ""
+    assert widget.group_keys == ("A", None)
+    assert _inner(user)._table.options["rowData"][1]["Title"] is None
 
 
 async def test_a_mistyped_variable_is_reported_by_the_load(user: User) -> None:

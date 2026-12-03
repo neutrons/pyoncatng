@@ -35,7 +35,14 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from nicegui import ui
 
-from pyoncatng.core.grouping import DEFAULT_RUN_IDKEY, DEFAULT_SUMMARY_COLUMNS, Row, _as_group_key, run_id
+from pyoncatng.core.grouping import (
+    DEFAULT_RUN_IDKEY,
+    DEFAULT_SUMMARY_COLUMNS,
+    Row,
+    _as_group_key,
+    guard_grouping_function,
+    run_id,
+)
 from pyoncatng.widgets.runtable import RunTable
 
 # Hidden row-data field holding the index of a visible row's group in `groups`.
@@ -47,7 +54,7 @@ ERRORS_KEY = "_errors"
 # Text shown in a summary cell that could not be computed.
 ERROR_TEXT = "ERROR"
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("PYONCATNG")
 
 Group = Tuple[int, ...]
 
@@ -168,7 +175,7 @@ def validate_summary_columns(
     return tuple(validated)
 
 
-def validate_grouping_function(grouping_function: Callable[[Row], str]) -> None:
+def validate_grouping_function(grouping_function: Callable[[Row], Any]) -> None:
     """Check that ``grouping_function`` is callable.
 
     Raises
@@ -180,20 +187,22 @@ def validate_grouping_function(grouping_function: Callable[[Row], str]) -> None:
         raise ValueError(f"grouping_function must be callable, got {grouping_function!r}.")
 
 
-def compute_group_keys(rows: Sequence[Row], grouping_function: Callable[[Row], str]) -> Tuple[str, ...]:
-    """Call ``grouping_function`` once per row and convert each result to a group key.
+def compute_group_keys(rows: Sequence[Row], grouping_function: Callable[[Row], Any]) -> Tuple[Any, ...]:
+    """Call ``grouping_function`` once per row and return the group keys.
 
     Parameters
     ----------
     rows : Sequence[Mapping[str, Any]]
         The run dictionaries to group.
-    grouping_function : Callable[[Mapping[str, Any]], str]
-        Function that returns the key of the group of a row. ``None`` becomes ``""`` and any other value that is not
-        a string goes through ``str()``.
+    grouping_function : Callable[[Mapping[str, Any]], Any]
+        Function that returns the key of the group of a row. The key keeps its type. The function is wrapped with
+        :func:`~pyoncatng.core.grouping.guard_grouping_function`, so a non-text iterable or an unhashable result
+        becomes ``None`` and is logged. A ``NaN`` result also becomes ``None``, without a record, so that every run
+        without a usable key joins one group.
 
     Returns
     -------
-    tuple of str
+    tuple
         One key per row, in the order of ``rows``.
 
     Raises
@@ -202,12 +211,16 @@ def compute_group_keys(rows: Sequence[Row], grouping_function: Callable[[Row], s
         If ``grouping_function`` raises for a row. The message names the row index, and the original error is the
         cause.
     """
-    keys: List[str] = []
+    if len(rows) == 0:
+        return ()
+    guarded = guard_grouping_function(grouping_function)
+    keys: List[Any] = []
     for index, row in enumerate(rows):
         try:
-            keys.append(_as_group_key(grouping_function(row)))
+            key = guarded(row)
         except Exception as error:
             raise ValueError(f"grouping_function failed for rows[{index}]: {error!r}") from error
+        keys.append(None if isinstance(key, float) and key != key else key)
     return tuple(keys)
 
 
@@ -239,22 +252,22 @@ def validate_rows(
         run_id(row, run_idkey)
 
 
-def build_groups(keys: Sequence[str]) -> Tuple[Tuple[Group, ...], Tuple[str, ...]]:
+def build_groups(keys: Sequence[Any]) -> Tuple[Tuple[Group, ...], Tuple[Any, ...]]:
     """Group the row indexes by exact equality of their keys.
 
     Parameters
     ----------
-    keys : Sequence[str]
+    keys : Sequence
         The group key of each row, as returned by :func:`compute_group_keys`.
 
     Returns
     -------
     groups : tuple of tuple of int
         One tuple of ascending row indexes per group. Groups are ordered by the first occurrence of their key.
-    group_keys : tuple of str
+    group_keys : tuple
         The key of each group, aligned with ``groups``.
     """
-    indexes: Dict[str, List[int]] = {}
+    indexes: Dict[Any, List[int]] = {}
     for index, key in enumerate(keys):
         indexes.setdefault(key, []).append(index)
     return tuple(tuple(members) for members in indexes.values()), tuple(indexes)
@@ -271,7 +284,7 @@ def _describe(error: Exception) -> str:
 def build_group_rows(
     rows: Sequence[Row],
     groups: Sequence[Group],
-    group_keys: Sequence[str],
+    group_keys: Sequence[Any],
     group_column: str,
     *,
     summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
@@ -284,7 +297,7 @@ def build_group_rows(
         The run dictionaries that ``groups`` indexes into.
     groups : Sequence[tuple of int]
         Groups of indexes into ``rows``, as returned by :func:`build_groups`.
-    group_keys : Sequence[str]
+    group_keys : Sequence
         The key of each group, aligned with ``groups``.
     group_column : str
         Name of the first column, which shows the key of the group.
@@ -352,7 +365,7 @@ class RunGroupFrozenTable(ui.card):
         The widget stores read-only deep copies, so later changes to the
         caller's list or dicts have no effect, and the caller's dicts are never
         mutated or enriched.
-    grouping_function : Callable[[Mapping[str, Any]], str]
+    grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that receives the read-only mapping of one run and returns the
         key of its group, called once per row. Rows with equal keys (exact
         equality, no whitespace or case normalization) form one group. A result
@@ -413,7 +426,7 @@ class RunGroupFrozenTable(ui.card):
         self,
         *,
         rows: Sequence[Row],
-        grouping_function: Callable[[Row], str],
+        grouping_function: Callable[[Row], Any],
         group_column: str,
         run_idkey: str = DEFAULT_RUN_IDKEY,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
@@ -476,7 +489,7 @@ class RunGroupFrozenTable(ui.card):
             If ``group_column`` or ``summary_columns`` is invalid.
         """
         # An empty table has no grouping, so it stores None; _allow_empty lets the constructor accept it.
-        no_function = cast(Callable[[Row], str], None)
+        no_function = cast(Callable[[Row], Any], None)
         return cls(
             rows=(),
             grouping_function=no_function,
@@ -545,12 +558,12 @@ class RunGroupFrozenTable(ui.card):
         return self._groups
 
     @property
-    def group_keys(self) -> Tuple[str, ...]:
+    def group_keys(self) -> Tuple[Any, ...]:
         """The key of each group, aligned with :attr:`groups` and shown in the first column."""
         return self._group_keys
 
     @property
-    def grouping_function(self) -> Optional[Callable[[Row], str]]:
+    def grouping_function(self) -> Optional[Callable[[Row], Any]]:
         """The function that returns the group key of a row, or ``None`` for a table created with :meth:`empty`."""
         return self._grouping_function
 

@@ -66,7 +66,7 @@ def recorded_agent(monkeypatch):
 @pytest.fixture
 def logged_errors(user: User, caplog):  # noqa: ARG001 - ``user`` only fixes the teardown order
     """Capture ERROR logs of the table and forget them at teardown (the NiceGUI user fixture fails on them)."""
-    with caplog.at_level("ERROR", logger="pyoncatng.widgets.rungroupfrozentable"):
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
         yield caplog
     caplog.get_records("call").clear()
     caplog.clear()

@@ -54,7 +54,7 @@ MAX_ERROR_LINES = 5
 
 def _validate_construction(
     processing_variables: Sequence[ProcessingVariable],
-    grouping_function: Callable[[Row], str],
+    grouping_function: Callable[[Row], Any],
     group_column: str,
     summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
 ) -> List[ProcessingVariable]:
@@ -64,7 +64,7 @@ def _validate_construction(
     ----------
     processing_variables : sequence of (str, str)
         Ordered ``(display label, ONCat metadata path)`` pairs.
-    grouping_function : Callable[[Mapping[str, Any]], str]
+    grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that returns the group key of a row.
     group_column : str
         Name of the first column. It must not be ``"ID"``, a label of
@@ -107,7 +107,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         The authenticated ONCat agent to query, e.g. ``OncatLogin.agent``. It
         may be disconnected when passed; a failed **Load** reports the problem
         in the message area.
-    grouping_function : Callable[[Mapping[str, Any]], str]
+    grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that receives the read-only mapping of one run, with the
         columns of ``processing_variables`` and ``ID``, and returns the key of
         its group. Use :func:`pyoncatng.by_pv` to group by one column. See
@@ -172,7 +172,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self,
         agent: pyoncat.ONCat,
         *,
-        grouping_function: Callable[[Row], str],
+        grouping_function: Callable[[Row], Any],
         group_column: str,
         facility: str = "SNS",
         instrument: str = "USANS",
@@ -387,12 +387,12 @@ class IPTSRunGroupFrozenTable(ui.card):
         return self._table.groups
 
     @property
-    def group_keys(self) -> Tuple[str, ...]:
+    def group_keys(self) -> Tuple[Any, ...]:
         """The key of each group, aligned with :attr:`groups`."""
         return self._table.group_keys
 
     @property
-    def grouping_function(self) -> Callable[[Row], str]:
+    def grouping_function(self) -> Callable[[Row], Any]:
         """The function that returns the group key of a row."""
         return self._grouping_function
 

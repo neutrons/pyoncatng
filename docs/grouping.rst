@@ -50,7 +50,7 @@ spaces make a difference. This is what ``by_pv`` returns for a run:
 .. testoutput::
 
    'Sample A 25C'
-   ''
+   None
 
 If the name does not match a column of the table, for example ``by_pv("Subject")``
 for a table that has no ``Subject`` column, the table cannot group the runs.

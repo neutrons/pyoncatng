@@ -229,15 +229,52 @@ def test_compute_group_keys_wraps_a_failure_and_names_the_row() -> None:
     assert isinstance(excinfo.value.__cause__, RuntimeError)
 
 
-@pytest.mark.parametrize(("result", "key"), [(1, "1"), (None, ""), ({"a": 1}, "{'a': 1}")])
-def test_compute_group_keys_converts_results_that_are_not_strings(result, key: str) -> None:
-    assert compute_group_keys([{"ID": 1}], lambda _row: result) == (key,)
+@pytest.mark.parametrize("result", [1, 2.5, True, "x", None, ""])
+def test_compute_group_keys_keeps_the_type_of_the_results(result) -> None:
+    keys = compute_group_keys([{"ID": 1}], lambda _row: result)
+    assert keys == (result,)
+    assert type(keys[0]) is type(result)
 
 
-@pytest.mark.parametrize(("values", "key"), [((1, "1"), "1"), ((None, ""), "")])
-def test_values_with_the_same_string_form_share_a_group(values, key: str) -> None:
+def test_compute_group_keys_gives_none_to_a_non_text_iterable_and_logs_it(caplog) -> None:
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        keys = compute_group_keys([{"ID": 1}], lambda _row: {"a": 1})
+    assert keys == (None,)
+    assert len(caplog.records) == 1
+
+
+def test_compute_group_keys_of_no_rows_does_not_need_a_function() -> None:
+    assert compute_group_keys([], None) == ()
+
+
+@pytest.mark.parametrize("values", [(1, "1"), (None, "")])
+def test_values_with_the_same_string_form_are_separate_groups(values) -> None:
     rows = [{"ID": 1, "v": values[0]}, {"ID": 2, "v": values[1]}]
-    assert build_groups(compute_group_keys(rows, lambda row: row["v"])) == (((0, 1),), (key,))
+    groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert groups == ((0,), (1,))
+    assert keys == values
+
+
+class _FloatSubclass(float):
+    pass
+
+
+def test_none_and_nan_keys_form_one_group_without_a_record(caplog) -> None:
+    nan = float("nan")
+    values = ["A", None, "B", nan, float("nan"), _FloatSubclass("nan"), "A"]
+    rows = [{"ID": index, "v": value} for index, value in enumerate(values)]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert keys == ("A", None, "B")
+    assert groups == ((0, 6), (1, 3, 4, 5), (2,))
+    assert caplog.records == []
+
+
+def test_an_infinite_key_is_not_a_missing_value() -> None:
+    rows = [{"ID": 1, "v": float("inf")}, {"ID": 2, "v": None}, {"ID": 3, "v": float("inf")}]
+    groups, keys = build_groups(compute_group_keys(rows, lambda row: row["v"]))
+    assert groups == ((0, 2), (1,))
+    assert keys == (float("inf"), None)
 
 
 def test_validate_group_column_rejects_only_the_given_labels() -> None:
@@ -504,8 +541,8 @@ async def test_first_column_shows_the_key_not_the_raw_value(user: User) -> None:
     rows = [{"ID": 1, "v": 1}, {"ID": 2, "v": "1"}, {"ID": 3, "v": None}, {"ID": 4, "v": ""}]
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
-    assert widget.group_keys == ("1", "")
-    assert [row["Value"] for row in widget._table.options["rowData"]] == ["1", ""]
+    assert widget.group_keys == (1, "1", None, "")
+    assert [row["Value"] for row in widget._table.options["rowData"]] == [1, "1", None, ""]
 
 
 async def test_group_column_may_contain_dots(user: User) -> None:
@@ -516,7 +553,7 @@ async def test_group_column_may_contain_dots(user: User) -> None:
     options = widget._table.options
     assert options["suppressFieldDotNotation"] is True
     assert [column["field"] for column in options["columnDefs"]][0] == "motor.readX"
-    assert [row["motor.readX"] for row in options["rowData"]] == ["2.5", "7"]
+    assert [row["motor.readX"] for row in options["rowData"]] == [2.5, 7]
 
 
 async def test_selected_group_indexes(user: User, monkeypatch) -> None:
@@ -813,3 +850,23 @@ def test_group_rows_survive_an_exception_whose_text_cannot_be_computed() -> None
     )
     assert (group_rows[0]["Bad"], group_rows[0]["Size"]) == ("ERROR", "1")
     assert errors == ["Column 'Bad', group 'A': UnprintableError"]
+
+
+async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "v": "a"}, {"ID": 2, "v": [1, 2]}, {"ID": 3, "v": "a"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=lambda row: row["v"], group_column="Value")
+    assert widget.group_keys == ("a", None)
+    assert widget.groups == ((0, 2), (1,))
+    assert len(logged_errors.records) == 1
+
+
+async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "v": (1, 2)}, {"ID": 2, "v": "a"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
+    assert widget.group_keys == (None, "a")
+    assert [record.name for record in logged_errors.records] == ["PYONCATNG"]
+    assert "by_pv('v')" in logged_errors.records[0].getMessage()
