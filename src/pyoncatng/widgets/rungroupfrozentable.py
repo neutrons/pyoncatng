@@ -16,9 +16,10 @@ The widget cannot be changed after it is created:
   mapping (:class:`types.MappingProxyType`). Nested dicts become read-only
   mappings and nested lists become tuples.
 * ``groups`` is a tuple of tuples of indexes into ``rows``.
-* ``group_keys`` is the tuple of group keys, aligned with ``groups``.
+* ``group_keys`` is the tuple of group keys, aligned with ``groups``. A key keeps the type that the grouping function
+  returns. ``None``, ``NaN``, and any result that cannot serve as a key form one group whose key is ``None``.
 * ``rows``, ``groups``, ``group_keys``, ``grouping_function``, ``group_column``,
-  ``run_idkey``, ``summary_columns``, and ``errors`` are read-only properties.
+  ``run_idkey``, and ``summary_columns`` are read-only properties.
 
 The selection accessors read ``"_group_index"`` from the selected grid rows and
 then return values from ``groups`` and ``rows``, never from the grid's row data.
@@ -382,29 +383,29 @@ class RunGroupFrozenTable(ui.card):
     grouping_function : Callable[[Mapping[str, Any]], Any]
         Function that receives the read-only mapping of one run and returns the
         key of its group, called once per row. Rows with equal keys (exact
-        equality, no whitespace or case normalization) form one group. A result
-        that is not a string is converted: ``None`` becomes ``""`` and any other
-        value goes through ``str()``. Use :func:`pyoncatng.by_pv` to group by the
-        value of one key.
+        equality, no whitespace or case normalization) form one group. A key keeps
+        the type that the function returns. ``None`` and ``NaN`` give the group whose key is ``None``, shown
+        blank, and so does a non-text iterable or an unhashable result, which is also logged to the ``"PYONCATNG"``
+        logger. ``""`` is a different key. Use :func:`pyoncatng.by_pv` to group by the value of one key.
     group_column : str
         Name of the first column, which shows the key of each group. It must be
         a non-empty string that is neither the label of a summary column nor
-        ``"_group_index"`` or ``"_errors"``.
+        ``"_group_index"``.
     run_idkey : str, optional
         Run-dict key holding the run ID. Values must be ``int``, or ``str``
         values that ``int()`` accepts. Defaults to ``"ID"``.
     summary_columns : Sequence[tuple of (str, Callable)], optional
         Label and function of each column that follows the group column, in
         display order. Each function receives the member rows of one group and
-        returns the value to display, which the table converts with ``str()``,
-        except that ``None`` gives a blank cell. Defaults to ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and
-        ``Size`` columns. An empty sequence gives a table with only the group
-        column. Labels must be non-empty, unique, and different from
-        ``group_column``, ``"_group_index"``, and ``"_errors"``. Functions built with
+        returns the value to display, which keeps its type. ``None`` gives a blank cell. Defaults to
+        ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and ``Size`` columns. An empty sequence gives a table
+        with only the group column. Labels must be non-empty, unique, and different from
+        ``group_column`` and ``"_group_index"``. Functions built with
         :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, or
         :func:`pyoncatng.value_of_first` must use the same ``run_idkey`` as the
-        table. A function that raises does not stop the table: its cell shows
-        ``"ERROR"`` in red and the problem is added to :attr:`errors`.
+        table. A function that raises does not stop the table: its cell is empty, with no mark, and one error
+        record per cell goes to the ``"PYONCATNG"`` logger. So does a result that is a non-text iterable or cannot
+        be serialized to JSON.
     _allow_empty : bool, optional
         Internal. Accepts empty ``rows``; only :meth:`empty` sets it. Defaults
         to false, so an empty ``rows`` passed by mistake is still reported.

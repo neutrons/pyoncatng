@@ -109,11 +109,11 @@ class IPTSRunGroupFrozenTable(ui.card):
         columns of ``processing_variables`` and ``ID``, and returns the key of
         its group. Use :func:`pyoncatng.by_pv` to group by one column. See
         :class:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable`
-        for how the results are converted. An error in the function, such as a
+        for how the keys are handled. An error in the function, such as a
         mistyped column in ``by_pv``, is reported by the first **Load**.
     group_column : str
         Name of the first column, which shows the key of each group.
-        ``"ID"``, ``"_group_index"``, ``"_errors"``, and the labels of ``summary_columns`` are
+        ``"ID"``, ``"_group_index"``, and the labels of ``summary_columns`` are
         reserved and cannot be used.
     facility : str, optional
         Facility passed to ``Run.list``. Defaults to ``"SNS"``.
@@ -128,13 +128,13 @@ class IPTSRunGroupFrozenTable(ui.card):
         Label and function of each column that follows the group column, in
         display order. Each function receives the member rows of one group, with
         ``ID`` and the columns of ``processing_variables``, and returns the value
-        to display, which is converted with ``str()``. Defaults to
+        to display, which keeps its type. Defaults to
         ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and ``Size`` columns.
         An empty sequence gives a table with only the group column. Use
         :func:`pyoncatng.min_id`, :func:`pyoncatng.max_id`, and
         :func:`pyoncatng.value_of_first` to build columns. A function that
-        raises does not stop the table: its cell shows ``"ERROR"`` in red, and
-        the message area lists the problems after the **Load**.
+        raises does not stop the table: its cell is empty, and one error record per
+        cell goes to the ``"PYONCATNG"`` logger, not to the message area.
     ipts_storage_key : str, optional
         Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
         with the same key share one number. Defaults to ``"ipts_last"``.
@@ -375,7 +375,7 @@ class IPTSRunGroupFrozenTable(ui.card):
 
     @property
     def group_keys(self) -> Tuple[Any, ...]:
-        """The key of each group, aligned with :attr:`groups`."""
+        """The key of each group, aligned with :attr:`groups`, with the type that the grouping function returned."""
         return self._table.group_keys
 
     @property

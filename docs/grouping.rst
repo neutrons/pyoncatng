@@ -36,8 +36,9 @@ In the example below, the table groups the runs by the value of the ``Title`` PV
 
    IPTSRunGroupFrozenTable(agent=login.agent, grouping_function=by_pv("Title"), group_column="Title")
 
-The text of the variable is the key, exactly as it is: capital letters and
-spaces make a difference. This is what ``by_pv`` returns for a run:
+The value of the variable is the key, exactly as it is: capital letters and
+spaces make a difference, and a number stays a number. This is what ``by_pv``
+returns for a run:
 
 .. testcode::
 
@@ -76,7 +77,8 @@ it holds the keys of the run dictionary. It does not hold ``First``, ``Last``, o
    )
 
 A run can have no value for a variable. The title is then ``None``, and the
-function above handles it with ``or ""``. The same function written as a regular
+function above handles it with ``or ""``, which puts such runs in the group
+whose key is the empty text, separate from the group whose key is ``None``. The same function written as a regular
 function can be tried without a table:
 
 .. testcode::
@@ -99,11 +101,11 @@ The Group Column and Group Keys
 It can be any text, and it does not have to match the variable that
 the function reads. For instance, ``by_pv("Title")`` with ``group_column="Sample"`` is accepted,
 and the column storing the titles is then headed ``Sample``. It cannot be the label of one of the
-:ref:`summary columns <summary-columns>` (``First``, ``Last``, and ``Size`` by default), ``_group_index``, or ``_errors``,
+:ref:`summary columns <summary-columns>` (``First``, ``Last``, and ``Size`` by default), or ``_group_index``,
 which the table uses itself. The IPTS table does not accept ``ID`` either.
 
 The table also offers ``group_keys``, the key of each group in the order of the
-rows. ``group_keys[i]`` is the text in the first cell of row ``i``, so you can
+rows. ``group_keys[i]`` is the value in the first cell of row ``i``, so you can
 name the selected groups without calling the function again:
 
 .. code-block:: python
@@ -120,12 +122,13 @@ By default, the columns that follow the group column are ``First``, ``Last``, an
 ``(label, function)`` pairs, one per column, in display order:
 
 ``label``
-   The header of the column. It must be unique, not empty, and different from ``group_column``, ``_group_index``, and ``_errors``.
+   The header of the column. It must be unique, not empty, and different from ``group_column`` and ``_group_index``.
 
 ``function``
-   A function that receives the rows of **one group** and returns the value to show. The table converts the
-   value to text with ``str()``, so every cell holds text. A value of ``None`` gives a blank cell, as in the
-   group column.
+   A function that receives the rows of **one group** and returns the value to show. The cell keeps the type of
+   the value, so ``First``, ``Last``, and ``Size`` hold integers. A value of ``None`` gives a blank cell, as in
+   the group column. A list, a mapping, or another value that the table cannot show also gives a blank cell
+   and a log record.
 
 The default is the constant ``DEFAULT_SUMMARY_COLUMNS``:
 
@@ -171,15 +174,15 @@ This table keeps the default columns and adds one:
        summary_columns=(*DEFAULT_SUMMARY_COLUMNS, ("Sequence title", value_of_first("Title"))),
    )
 
-A function that fails does not stop the table. The cell shows ``ERROR`` in red, and the problem is listed in the
-message area of the IPTS table (the first five problems, then how many more there are), and in the ``errors``
-property of ``RunGroupFrozenTable``.
+A function that fails does not stop the table. The cell stays empty, with no mark, and the problem is written to the
+``"PYONCATNG"`` logger, which the application configures. One record is written for each failed cell.
 
 Blank Groups
 ============
 
 A blank cell in the leftmost column means that the runs of that group have **no
-value**. All such runs form one group. The grouping function should return text.
-A key that is not text is converted: ``None`` becomes blank and any other value
-becomes its text. Two runs whose keys have the same text therefore share a group,
-for example the number ``1`` and the text ``"1"``, or ``None`` and the empty text.
+value**. A key that is ``None`` or ``NaN`` gives such a group, and all these runs
+form one group. A key that cannot serve as a key, such as a list or a
+dictionary, is logged once and joins the same group. The empty text is a
+different key: it forms its own group, which also looks blank. The number ``1``
+and the text ``"1"`` are different keys as well, so they form separate groups.
