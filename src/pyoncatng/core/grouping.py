@@ -28,11 +28,6 @@ _GUARDED = "_pyoncatng_guarded"
 DEFAULT_RUN_IDKEY = "ID"
 
 
-def _as_group_key(value: Any) -> str:
-    """Convert the result of a grouping function to a group key: ``None`` becomes ``""``, otherwise ``str(value)``."""
-    return "" if value is None else str(value)
-
-
 def _function_name(function: Callable[..., Any]) -> str:
     """Return the ``__qualname__`` of ``function``, or its ``repr`` if it has none (``functools.partial``, objects)."""
     name = getattr(function, "__qualname__", None)

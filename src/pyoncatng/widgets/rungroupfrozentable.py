@@ -34,12 +34,15 @@ from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
 from nicegui import ui
+from nicegui.json import dumps
 
 from pyoncatng.core.grouping import (
     DEFAULT_RUN_IDKEY,
     DEFAULT_SUMMARY_COLUMNS,
     Row,
-    _as_group_key,
+    _function_name,
+    _is_non_text_iterable,
+    _short_repr,
     guard_grouping_function,
     run_id,
 )
@@ -48,11 +51,11 @@ from pyoncatng.widgets.runtable import RunTable
 # Hidden row-data field holding the index of a visible row's group in `groups`.
 GROUP_INDEX_KEY = "_group_index"
 
-# Hidden row-data field holding the labels of the summary cells that could not be computed.
-ERRORS_KEY = "_errors"
-
-# Text shown in a summary cell that could not be computed.
-ERROR_TEXT = "ERROR"
+# Messages of the records that a summary cell writes to the log. The cell is empty in both cases.
+_FAILED_CELL_MESSAGE = "Summary column %r, group %r: %s"
+_UNSHOWABLE_CELL_MESSAGE = (
+    "Summary column %r, group %r: function %s returned %s, which cannot be shown; the cell is empty."
+)
 
 logger = logging.getLogger("PYONCATNG")
 
@@ -109,12 +112,11 @@ def validate_group_column(
     Raises
     ------
     ValueError
-        If ``group_column`` is not a non-empty string, is one of ``labels``, or is ``"_group_index"`` or
-        ``"_errors"``.
+        If ``group_column`` is not a non-empty string, is one of ``labels``, or is ``"_group_index"``.
     """
     if not isinstance(group_column, str) or not group_column:
         raise ValueError(f"group_column must be a non-empty string, got {group_column!r}.")
-    if group_column in labels or group_column in (GROUP_INDEX_KEY, ERRORS_KEY):
+    if group_column in labels or group_column == GROUP_INDEX_KEY:
         raise ValueError(f"group_column {group_column!r} is reserved and cannot be used.")
 
 
@@ -141,8 +143,8 @@ def validate_summary_columns(
     ------
     ValueError
         If ``summary_columns`` is not a sequence of pairs (``None`` is rejected), a label is empty, not a string,
-        repeated, equal to ``group_column``, or is ``"_group_index"`` or ``"_errors"``, a function is not callable,
-        or a function reads run IDs from a key other than ``run_idkey``.
+        repeated, equal to ``group_column``, or is ``"_group_index"``, a function is not callable, or a function
+        reads run IDs from a key other than ``run_idkey``.
     """
     if (
         summary_columns is None
@@ -160,7 +162,7 @@ def validate_summary_columns(
             raise ValueError(f"a summary column label must be a non-empty string, got {label!r}.")
         if label in seen:
             raise ValueError(f"summary column label {label!r} is repeated.")
-        if label in (group_column, GROUP_INDEX_KEY, ERRORS_KEY):
+        if label in (group_column, GROUP_INDEX_KEY):
             raise ValueError(f"summary column label {label!r} is reserved: it is the group column or a hidden field.")
         if not callable(function):
             raise ValueError(f"the function of summary column {label!r} must be callable, got {function!r}.")
@@ -281,6 +283,17 @@ def _describe(error: Exception) -> str:
         return type(error).__name__
 
 
+def _is_showable(value: Any) -> bool:
+    """Tell whether ``value`` can be sent to the grid: not a non-text iterable, and serializable to JSON."""
+    if _is_non_text_iterable(value):
+        return False
+    try:
+        dumps(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def build_group_rows(
     rows: Sequence[Row],
     groups: Sequence[Group],
@@ -288,7 +301,7 @@ def build_group_rows(
     group_column: str,
     *,
     summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
-) -> Tuple[List[Dict[str, Any]], List[str]]:
+) -> List[Dict[str, Any]]:
     """Build one visible grid row per group.
 
     Parameters
@@ -307,31 +320,32 @@ def build_group_rows(
 
     Returns
     -------
-    tuple of (list of dict, list of str)
+    list of dict
         One dict per group, in the order of ``groups``, holding the group key under ``group_column``, the value of
-        each summary column under its label (the result of the function, converted with ``str()``, and blank for
-        ``None``), the hidden
-        ``"_group_index"``, and the hidden ``"_errors"``, the labels of the cells that could not be computed. A cell
-        whose function raises, or whose result ``str()`` cannot convert, shows ``"ERROR"``. The list holds one
-        message per such cell.
+        each summary column under its label, and the hidden ``"_group_index"``. A value keeps the type that its
+        function returns. A cell whose function raises, or whose result is a non-text iterable or cannot be
+        serialized to JSON, is ``None`` and shows empty. One error record per such cell goes to the ``"PYONCATNG"``
+        logger. A function that returns ``None`` is not a failure and is not logged.
     """
     group_rows: List[Dict[str, Any]] = []
-    errors: List[str] = []
     for group_index, members in enumerate(groups):
         member_rows = tuple(rows[index] for index in members)
-        grid_row: Dict[str, Any] = {group_column: group_keys[group_index]}
-        failed: List[str] = []
+        key = group_keys[group_index]
+        grid_row: Dict[str, Any] = {group_column: key}
         for label, function in summary_columns:
             try:
-                grid_row[label] = _as_group_key(function(member_rows))
+                value = function(member_rows)
             except Exception as error:  # noqa: BLE001 - one failing cell must not break the table
-                grid_row[label] = ERROR_TEXT
-                failed.append(label)
-                errors.append(f"Column {label!r}, group {group_keys[group_index]!r}: {_describe(error)}")
+                logger.error(_FAILED_CELL_MESSAGE, label, key, _describe(error))
+                value = None
+            else:
+                if not _is_showable(value):
+                    logger.error(_UNSHOWABLE_CELL_MESSAGE, label, key, _function_name(function), _short_repr(value))
+                    value = None
+            grid_row[label] = value
         grid_row[GROUP_INDEX_KEY] = group_index
-        grid_row[ERRORS_KEY] = failed
         group_rows.append(grid_row)
-    return group_rows, errors
+    return group_rows
 
 
 def column_names(group_column: str, summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS) -> List[str]:
@@ -446,7 +460,6 @@ class RunGroupFrozenTable(ui.card):
         self._group_column = group_column
         self._run_idkey = run_idkey
         self._summary_columns = columns
-        self._errors: List[str] = []
         self._rows: Tuple[Row, ...] = frozen_rows
         self._groups = groups
         self._group_keys = group_keys
@@ -499,25 +512,6 @@ class RunGroupFrozenTable(ui.card):
             _allow_empty=True,
         )
 
-    def _log_errors(self, grid_rows: Sequence[Mapping[str, Any]]) -> None:
-        """Log one record per column that has failed cells, with the count and the first message.
-
-        ``errors`` keeps one message per failed cell, so a column that fails for every group of a large IPTS does not
-        flood the log.
-        """
-        for label, _ in self._summary_columns:
-            failed = sum(label in row[ERRORS_KEY] for row in grid_rows)
-            if failed:
-                prefix = f"Column {label!r}, "
-                first = next(message for message in self._errors if message.startswith(prefix))
-                logger.error(
-                    "Column %r: %d of %d groups could not be computed. First: %s",
-                    label,
-                    failed,
-                    len(grid_rows),
-                    first.removeprefix(prefix),
-                )
-
     def _build_ui(self) -> None:
         # Fill the available width and lay the table out in a column so it grows
         # to whatever height the caller gives the widget (e.g. via
@@ -525,10 +519,9 @@ class RunGroupFrozenTable(ui.card):
         # The minimum height is set on the card rather than the grid, so the
         # grid never extends past the card's border.
         self.classes("w-full column").style("min-height: 300px")
-        grid_rows, self._errors = build_group_rows(
+        grid_rows = build_group_rows(
             self._rows, self._groups, self._group_keys, self._group_column, summary_columns=self._summary_columns
         )
-        self._log_errors(grid_rows)
         with self:
             self._table = (
                 RunTable(
@@ -539,11 +532,6 @@ class RunGroupFrozenTable(ui.card):
                 .classes("w-full")
                 .style("flex: 1 1 auto; min-height: 0")
             )
-        # Show in red the cells that could not be computed, as listed by the hidden field of their row. The edit
-        # in place is safe because the grid has not been sent to the client yet.
-        for column_def in self._table.options["columnDefs"]:
-            if column_def["field"] != self._group_column:
-                column_def["cellClassRules"] = {"text-negative": f"data.{ERRORS_KEY}.includes(colDef.field)"}
 
     # -- read-only properties -----------------------------------------------
 
@@ -581,14 +569,6 @@ class RunGroupFrozenTable(ui.card):
     def summary_columns(self) -> Tuple[SummaryColumn, ...]:
         """The ``(label, function)`` pairs of the columns that follow the group column."""
         return self._summary_columns
-
-    @property
-    def errors(self) -> Tuple[str, ...]:
-        """Messages about problems found while building the table, such as a summary cell that could not be computed.
-
-        Each message names its column and group. The tuple is empty when nothing went wrong.
-        """
-        return tuple(self._errors)
 
     # -- selection ----------------------------------------------------------
 

@@ -7,23 +7,9 @@ import pytest
 
 import pyoncatng
 from pyoncatng import DEFAULT_SUMMARY_COLUMNS, by_pv, max_id, min_id, value_of_first
-from pyoncatng.core.grouping import _as_group_key, guard_grouping_function
+from pyoncatng.core.grouping import guard_grouping_function
 
 LOGGER = "PYONCATNG"
-
-
-def test_as_group_key_returns_a_string_as_is():
-    assert _as_group_key("Sample A") == "Sample A"
-
-
-@pytest.mark.parametrize("value", [None, ""])
-def test_as_group_key_gives_the_empty_string_for_none_and_empty(value):
-    assert _as_group_key(value) == ""
-
-
-@pytest.mark.parametrize(("value", "expected"), [(1, "1"), (2.5, "2.5"), ((1, 2), "(1, 2)")])
-def test_as_group_key_applies_str_to_other_values(value, expected):
-    assert _as_group_key(value) == expected
 
 
 def test_by_pv_returns_the_value_with_its_type():

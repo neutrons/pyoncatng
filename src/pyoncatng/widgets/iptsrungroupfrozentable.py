@@ -46,9 +46,6 @@ from pyoncatng.widgets.rungroupfrozentable import (
     validate_summary_columns,
 )
 
-# Largest number of messages about failed cells that the message area lists; the others are counted.
-MAX_ERROR_LINES = 5
-
 # -- pure helpers (unit-testable without a UI context) -----------------------
 
 
@@ -68,7 +65,7 @@ def _validate_construction(
         Function that returns the group key of a row.
     group_column : str
         Name of the first column. It must not be ``"ID"``, a label of
-        ``summary_columns``, ``"_group_index"``, or ``"_errors"``.
+        ``summary_columns``, or ``"_group_index"``.
     summary_columns : sequence of (str, Callable), optional
         Label and function of each column that follows the group column.
         Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
@@ -84,7 +81,7 @@ def _validate_construction(
         If a pair is malformed, a label is ``"ID"`` or is repeated,
         ``grouping_function`` is not callable, or ``group_column`` is empty, is
         not a string, is ``"ID"``, is a label of ``summary_columns``, or is
-        ``"_group_index"`` or ``"_errors"``, or ``summary_columns`` is invalid.
+        ``"_group_index"``, or ``summary_columns`` is invalid.
     """
     validated = validate_processing_variables(processing_variables)
     validate_grouping_function(grouping_function)
@@ -225,14 +222,6 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._message.set_text(text)
         self._message.set_visibility(bool(text))
 
-    def _show_table_errors(self) -> None:
-        """List in the message area the problems that the inner table found, such as cells that failed."""
-        errors = self._table.errors
-        lines = list(errors[:MAX_ERROR_LINES])
-        if len(errors) > MAX_ERROR_LINES:
-            lines.append(f"and {len(errors) - MAX_ERROR_LINES} more.")
-        self._set_message("\n".join(lines))
-
     def _notify(self, callback: Callable[..., Any], args: Any) -> None:
         """Call ``callback`` with an event whose sender is this widget, as NiceGUI does."""
         handle_event(callback, GenericEventArguments(sender=self, client=self.client, args=args))
@@ -305,8 +294,6 @@ class IPTSRunGroupFrozenTable(ui.card):
             self._replace_table(rows)
             if not rows:
                 self._set_message(f"No runs found for {experiment}.")
-            else:
-                self._show_table_errors()
             self._ipts_input.remember(number)
         except Exception as error:  # noqa: BLE001 - surface any failure to the user
             self._replace_table([])
