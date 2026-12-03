@@ -207,6 +207,19 @@ def test_an_unshowable_result_is_none_and_logs_one_record(result, caplog) -> Non
     assert "cannot be shown" in message
 
 
+def test_an_unshowable_result_whose_repr_raises_is_none_and_names_its_type(caplog) -> None:
+    class Unprintable:
+        def __repr__(self):
+            raise RuntimeError("no repr")
+
+    columns = (("Value", lambda _rows: Unprintable()),)
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        (row,) = _group_rows([{"ID": 1, "Title": "A"}], summary_columns=columns)
+    assert row["Value"] is None
+    assert len(caplog.records) == 1
+    assert "returned Unprintable, which cannot be shown" in caplog.records[0].getMessage()
+
+
 def test_value_of_first_on_a_list_valued_key_is_none(caplog) -> None:
     rows = [{"ID": 1, "Title": "A", "Meta": [1, 2]}]
     columns = (("Meta", value_of_first("Meta")),)

@@ -125,6 +125,28 @@ def test_a_wrapper_made_with_functools_wraps_around_a_guarded_function_is_guarde
     assert len(caplog.records) == 1
 
 
+class _UnprintableObject:
+    def __repr__(self):
+        raise RuntimeError("no repr")
+
+
+def test_the_guard_names_the_type_of_a_result_whose_repr_raises(caplog):
+    with caplog.at_level("ERROR", logger=LOGGER):
+        assert guard_grouping_function(lambda _row: [_UnprintableObject()])({}) is None
+    assert len(caplog.records) == 1
+    assert "_UnprintableObject" in caplog.records[0].getMessage() or "list" in caplog.records[0].getMessage()
+
+
+def test_the_guard_names_the_type_of_a_callable_whose_repr_raises(caplog):
+    class Unprintable(_UnprintableObject):
+        def __call__(self, _row):
+            return [1]
+
+    with caplog.at_level("ERROR", logger=LOGGER):
+        assert guard_grouping_function(Unprintable())({}) is None
+    assert "Unprintable" in caplog.records[0].getMessage()
+
+
 def test_the_guard_does_not_catch_an_exception_of_the_function():
     def failing(_row):
         raise KeyError("Title")

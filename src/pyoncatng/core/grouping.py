@@ -31,12 +31,23 @@ DEFAULT_RUN_IDKEY = "ID"
 def _function_name(function: Callable[..., Any]) -> str:
     """Return the ``__qualname__`` of ``function``, or its ``repr`` if it has none (``functools.partial``, objects)."""
     name = getattr(function, "__qualname__", None)
-    return name if isinstance(name, str) else repr(function)
+    if isinstance(name, str):
+        return name
+    try:
+        return repr(function)
+    except Exception:  # noqa: BLE001 - a callable whose __repr__ raises must not break the table
+        return type(function).__name__
 
 
 def _short_repr(value: Any) -> str:
-    """Return ``repr(value)``, cut to at most 80 characters, the last three of a cut text being ``...``."""
-    text = repr(value)
+    """Return ``repr(value)``, cut to at most 80 characters, the last three of a cut text being ``...``.
+
+    If ``repr`` raises, return the name of the type of ``value``, so that reporting a problem cannot cause another.
+    """
+    try:
+        text = repr(value)
+    except Exception:  # noqa: BLE001 - an object whose __repr__ raises must not break the table
+        return type(value).__name__
     return text if len(text) <= _MAX_VALUE_TEXT else text[: _MAX_VALUE_TEXT - 3] + "..."
 
 
