@@ -6,11 +6,14 @@ function of each row and displays one summary row per group, with the columns
 It is a :class:`nicegui.ui.card` that holds a private
 :class:`~pyoncatng.widgets.runtable.RunTable` (composition, as in
 ``IPTSTable``), so the grid keeps every ``RunTable`` interaction rule (read-only
-cells, locked first column, movable remaining columns, no row sorting, no row
+cells, locked first column, movable remaining columns, sortable columns, no row
 dragging, multi-row selection) while the widget exposes none of the methods that
 replace the grid's data.
 
-The widget cannot be changed after it is created:
+The widget cannot be changed after it is created. "Frozen" refers to this data, not to the view: the user can sort
+the displayed groups, and the table opens sorted by the group key in descending order, with blank keys last. The
+selection accessors return the same groups whatever the displayed order, because they resolve the selected rows
+through ``"_group_index"``.
 
 * ``rows`` holds deep copies of the input rows, each stored as a read-only
   mapping (:class:`types.MappingProxyType`). Nested dicts become read-only
@@ -543,7 +546,10 @@ class RunGroupFrozenTable(ui.card):
 
     @property
     def groups(self) -> Tuple[Group, ...]:
-        """One tuple of ascending indexes into :attr:`rows` per group, in first-occurrence order."""
+        """One tuple of ascending indexes into :attr:`rows` per group, in first-occurrence order.
+
+        The table opens sorted by the group key in descending order, so this is not the displayed order.
+        """
         return self._groups
 
     @property

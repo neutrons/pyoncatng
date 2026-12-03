@@ -13,6 +13,10 @@ The IPTS text is parsed by :class:`~pyoncatng.widgets.iptsinput.IPTSInput`, and 
 :meth:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable.empty`, so it
 always is a ``RunGroupFrozenTable``.
 
+The table opens sorted by the group key in descending order, with blank keys last, whatever the order of
+``groups`` (most recent run first). The user can sort the columns, and every **Load** clears that sort as well as
+the selection.
+
 The widget keeps the selection callbacks of the caller and registers them again on
 each new inner table. After every **Load** of an IPTS number it sends each
 callback a selection-changed event, because the new table has no selection. The

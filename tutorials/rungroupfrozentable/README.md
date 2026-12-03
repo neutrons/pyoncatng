@@ -37,8 +37,9 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
    `selected_source_rows`).
 3. **Reorder columns** — drag a column header left or right. `Title` is locked
    to the leftmost position.
-4. **Header clicks do not sort**, **cells are read-only**, and **rows cannot be
-   dragged**, as in `RunTable`.
+4. **Sort by a column** — click a column header to sort ascending, and click it
+   again for descending. The table opens sorted by `Title`, descending.
+5. **Cells are read-only** and **rows cannot be dragged**, as in `RunTable`.
 
 ## Notes
 
