@@ -109,6 +109,22 @@ def test_applying_the_guard_twice_returns_the_same_function_and_logs_once(caplog
     assert len(caplog.records) == 1
 
 
+def test_a_wrapper_made_with_functools_wraps_around_a_guarded_function_is_guarded_again(caplog):
+    def listify(function):
+        @functools.wraps(function)
+        def wrapper(row):
+            return [function(row)]
+
+        return wrapper
+
+    wrapper = listify(by_pv("Title"))
+    guarded = guard_grouping_function(wrapper)
+    assert guarded is not wrapper
+    with caplog.at_level("ERROR", logger=LOGGER):
+        assert guarded({"Title": "A"}) is None
+    assert len(caplog.records) == 1
+
+
 def test_the_guard_does_not_catch_an_exception_of_the_function():
     def failing(_row):
         raise KeyError("Title")

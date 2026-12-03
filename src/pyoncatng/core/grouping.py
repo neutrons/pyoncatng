@@ -70,7 +70,9 @@ def guard_grouping_function(function: Callable[[Row], Any]) -> Callable[[Row], A
     function
         The grouping function to wrap.
     """
-    if getattr(function, _GUARDED, False):
+    # The marker holds the guarded function itself. ``functools.wraps`` copies the marker into a user's wrapper,
+    # where it points to the wrapped function, so the identity test fails and the wrapper is guarded again.
+    if getattr(function, _GUARDED, None) is function:
         return function
 
     @functools.wraps(function)
@@ -84,7 +86,7 @@ def guard_grouping_function(function: Callable[[Row], Any]) -> Callable[[Row], A
             return None
         return result
 
-    setattr(guarded, _GUARDED, True)
+    setattr(guarded, _GUARDED, guarded)
     return guarded
 
 
