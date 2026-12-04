@@ -8,9 +8,12 @@ belongs to. The key keeps the type that the function returns. A key must be text
 import functools
 import logging
 from collections.abc import Iterable
-from typing import Any, Callable, Mapping, Sequence, Tuple
+from typing import Any, Callable, Dict, Mapping, Sequence, Tuple
 
 Row = Mapping[str, Any]
+
+# A run dictionary that a table stores, and to which its owner may add keys.
+RowDict = Dict[str, Any]
 
 # The shared logger of the package. Handlers and levels belong to the application.
 logger = logging.getLogger("PYONCATNG")

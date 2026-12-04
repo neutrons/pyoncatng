@@ -43,6 +43,7 @@ from pyoncatng.widgets.iptstable import (
 from pyoncatng.widgets.rungroupfrozentable import (
     Group,
     Row,
+    RowDict,
     RunGroupFrozenTable,
     SummaryColumn,
     validate_group_column,
@@ -351,11 +352,11 @@ class IPTSRunGroupFrozenTable(ui.card):
         """Return the :attr:`groups` entries of the selected rows."""
         return await self._table.selected_groups()
 
-    async def selected_source_rows(self) -> Tuple[Row, ...]:
+    async def selected_source_rows(self) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of the selected groups."""
         return await self._table.selected_source_rows()
 
-    def rows_for_group(self, group_index: int) -> Tuple[Row, ...]:
+    def rows_for_group(self, group_index: int) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of one group.
 
         Raises
@@ -368,7 +369,7 @@ class IPTSRunGroupFrozenTable(ui.card):
     # -- read-only properties -----------------------------------------------
 
     @property
-    def rows(self) -> Tuple[Row, ...]:
+    def rows(self) -> Tuple[RowDict, ...]:
         """The row dictionaries of the last **Load**, one per run, newest first.
 
         Keys added to them stay visible until the next **Load**, which replaces the inner table.

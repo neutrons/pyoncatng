@@ -45,6 +45,7 @@ from pyoncatng.core.grouping import (
     DEFAULT_RUN_IDKEY,
     DEFAULT_SUMMARY_COLUMNS,
     Row,
+    RowDict,
     function_name,
     guard_grouping_function,
     is_non_text_iterable,
@@ -351,7 +352,7 @@ class RunGroupFrozenTable(ui.card):
 
     Parameters
     ----------
-    rows : Sequence[Mapping[str, Any]]
+    rows : Sequence[Dict[str, Any]]
         Non-empty sequence of run dictionaries. Each must contain ``run_idkey``.
         The widget stores a tuple of these dictionaries, not copies of them, so appending, removing, or reordering
         the caller's list afterwards has no effect, but keys that the caller adds to a dictionary are visible in
@@ -418,7 +419,7 @@ class RunGroupFrozenTable(ui.card):
     def __init__(
         self,
         *,
-        rows: Sequence[Row],
+        rows: Sequence[RowDict],
         grouping_function: Callable[[Row], Any],
         group_column: str,
         run_idkey: str = DEFAULT_RUN_IDKEY,
@@ -439,7 +440,7 @@ class RunGroupFrozenTable(ui.card):
         self._group_column = group_column
         self._run_idkey = run_idkey
         self._summary_columns = columns
-        self._rows: Tuple[Row, ...] = stored_rows
+        self._rows: Tuple[RowDict, ...] = stored_rows
         self._groups = groups
         self._group_keys = group_keys
         self._build_ui()
@@ -515,7 +516,7 @@ class RunGroupFrozenTable(ui.card):
     # -- read-only properties -----------------------------------------------
 
     @property
-    def rows(self) -> Tuple[Row, ...]:
+    def rows(self) -> Tuple[RowDict, ...]:
         """The input row dictionaries, not copies, in input order. The order and the number of rows never change."""
         return self._rows
 
@@ -604,12 +605,12 @@ class RunGroupFrozenTable(ui.card):
         """
         return tuple(self._groups[index] for index in await self.selected_group_indexes())
 
-    async def selected_source_rows(self) -> Tuple[Row, ...]:
+    async def selected_source_rows(self) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of the selected groups.
 
         Returns
         -------
-        tuple of Mapping[str, Any]
+        tuple of dict
             The rows of the selected groups, ordered by group and then
             by index within the group. Empty when nothing is selected.
         """
@@ -619,7 +620,7 @@ class RunGroupFrozenTable(ui.card):
             for row_index in self._groups[group_index]
         )
 
-    def rows_for_group(self, group_index: int) -> Tuple[Row, ...]:
+    def rows_for_group(self, group_index: int) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of one group.
 
         Parameters
@@ -629,7 +630,7 @@ class RunGroupFrozenTable(ui.card):
 
         Returns
         -------
-        tuple of Mapping[str, Any]
+        tuple of dict
             The rows of the group, in ascending index order.
 
         Raises
