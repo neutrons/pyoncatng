@@ -4,9 +4,18 @@ import argparse
 
 import pyoncat
 import pytest
-from record_oncat import DEFAULT_PROJECTION, _experiment, main, record
 
-from pyoncatng.core.records import FakeAgent, RecordedAgent, RecordingStore, read_recording, recording_name
+from pyoncatng.core.records import (
+    DEFAULT_PROJECTION,
+    FakeAgent,
+    RecordedAgent,
+    RecordingStore,
+    _experiment,
+    main,
+    read_recording,
+    record,
+    recording_name,
+)
 
 REQUEST = {"facility": "SNS", "instrument": "USANS", "experiment": "IPTS-24703"}
 CONTENT = [
