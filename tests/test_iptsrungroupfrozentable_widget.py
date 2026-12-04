@@ -233,6 +233,22 @@ async def _load(widget: IPTSRunGroupFrozenTable, runs=RUNS) -> None:
     await widget._on_load()
 
 
+async def test_rows_are_the_inner_tables_dicts_until_the_next_load(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    await _load(widget)
+    inner = _inner(user)
+    assert all(row is inner_row for row, inner_row in zip(widget.rows, inner.rows))
+    assert all(isinstance(row, dict) for row in widget.rows)
+
+    widget.rows[0]["Extra"] = 1
+    assert widget.rows[0]["Extra"] == 1
+    assert widget.rows_for_group(0)[0]["Extra"] == 1
+
+    await _load(widget)
+    assert all("Extra" not in row for row in widget.rows)
+
+
 async def test_callbacks_fire_after_a_load(user: User) -> None:
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)

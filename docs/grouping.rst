@@ -62,7 +62,7 @@ Grouping by a Computed Value
 ============================
 
 A grouping function can compute the key from the run in any way. It receives the
-run as a read-only mapping and returns the key. In the IPTS table, the mapping
+dictionary of the run and returns the key. In the IPTS table, the dictionary
 holds ``ID`` and one entry per processing variable. In ``RunGroupFrozenTable``,
 it holds the keys of the run dictionary. It does not hold ``First``, ``Last``, or
 ``Size``, which the table computes for each group. This function groups the runs by the first word of the title, so that

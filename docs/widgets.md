@@ -256,7 +256,7 @@ Constructor arguments:
 
 - `rows` — a non-empty sequence of run dictionaries. Each must contain
   `run_idkey`.
-- `grouping_function` — a function that receives the read-only mapping of one
+- `grouping_function` — a function that receives the dictionary of one
   run and returns the key of its group. It is called once per run. Rows with
   equal keys form one group; comparison is exact, with no whitespace or case
   normalization. A key keeps the type that the function returns, so a number
@@ -281,11 +281,15 @@ callable or fails for a run (the message names the run), `group_column` or
 `summary_columns` is invalid, or a run ID is missing or cannot be converted to
 `int`.
 
-The widget stores **read-only deep copies** of the input rows in `rows`. Each
-row is a read-only mapping (`types.MappingProxyType`), nested dicts are
-read-only mappings, and nested lists are stored as tuples. Changing the caller's
-list or dicts afterwards has no effect, and the caller's run dictionaries are
-never mutated or enriched. `groups` is a `tuple[tuple[int, ...], ...]`: one
+`rows` is a tuple that holds the input run dictionaries themselves, not
+copies. The tuple is a snapshot of the sequence that was passed, so appending,
+removing, or reordering the caller's list afterwards has no effect, and the
+indexes in `groups` keep identifying the same runs. The widget never modifies
+the dictionaries. You may add keys to them, and the new keys appear in `rows`,
+`rows_for_group()`, and `selected_source_rows()`. Nested values are shared with
+you as well. The group keys and the summary cells are computed once, when the
+table is created, so do not change a value that the grouping function or a
+summary function reads. `groups` is a `tuple[tuple[int, ...], ...]`: one
 tuple of ascending indexes into `rows` per group, ordered by the first
 occurrence of the group's key, whatever order the table displays. `group_keys`
 is a tuple with the key of each group, aligned with `groups`: it is the value in
@@ -397,7 +401,7 @@ Constructor arguments:
 
 - `agent` — the authenticated ONCat agent, typically `OncatLogin.agent`. It may
   be disconnected when passed.
-- `grouping_function` — a function that receives the read-only mapping of one
+- `grouping_function` — a function that receives the dictionary of one
   run, with `ID` and the labels of `processing_variables` as keys, and returns
   the key of its group; for example `by_pv("Title")`. See
   [`RunGroupFrozenTable`](#grouped-run-table) for how the keys are handled.
@@ -437,7 +441,8 @@ names and meanings of `RunGroupFrozenTable`: the properties `rows`, `groups`,
 `group_keys`, `grouping_function`, and `group_column`, the async methods
 `selected_group_indexes()`, `selected_groups()`, `selected_source_rows()` and
 `clear_selection()`, and the method `rows_for_group()`. Here `rows` holds one
-read-only row per run, keyed by the display labels and `ID`.
+dictionary per run, keyed by the display labels and `ID`. Keys that you add to
+them stay visible until the next **Load**, which creates new rows.
 
 Group indexes and row indexes are valid only until the next **Load**, because new
 runs move existing rows and groups.

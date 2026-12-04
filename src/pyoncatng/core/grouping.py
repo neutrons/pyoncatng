@@ -1,6 +1,6 @@
 """Helpers for grouping run rows, free of NiceGUI imports.
 
-A grouping function receives one row (the read-only mapping of one run) and returns the key of the group that the run
+A grouping function receives one row (the dictionary of one run) and returns the key of the group that the run
 belongs to. The key keeps the type that the function returns. A key must be text or a scalar value:
 :func:`guard_grouping_function` replaces a non-text iterable or an unhashable value with ``None`` and logs it.
 """

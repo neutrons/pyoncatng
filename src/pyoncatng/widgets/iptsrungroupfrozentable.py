@@ -109,7 +109,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         may be disconnected when passed; a failed **Load** reports the problem
         in the message area.
     grouping_function : Callable[[Mapping[str, Any]], Any]
-        Function that receives the read-only mapping of one run, with the
+        Function that receives the dictionary of one run, with the
         columns of ``processing_variables`` and ``ID``, and returns the key of
         its group. Use :func:`pyoncatng.by_pv` to group by one column. See
         :class:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable`
@@ -369,7 +369,10 @@ class IPTSRunGroupFrozenTable(ui.card):
 
     @property
     def rows(self) -> Tuple[Row, ...]:
-        """Read-only rows of the last **Load**, one per run, newest first."""
+        """The row dictionaries of the last **Load**, one per run, newest first.
+
+        Keys added to them stay visible until the next **Load**, which replaces the inner table.
+        """
         return self._table.rows
 
     @property
