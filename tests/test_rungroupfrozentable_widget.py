@@ -2,7 +2,7 @@
 
 Two layers (mirroring ``test_runtable_widget.py``):
 
-* **Unit tests** on the pure helpers (``freeze``, ``run_id``,
+* **Unit tests** on the pure helpers (``run_id``,
   ``validate_group_column``, ``validate_rows``, ``compute_group_keys``,
   ``build_groups``, ``build_group_rows``, ``column_names``), which need no UI
   context.
@@ -26,7 +26,6 @@ from pyoncatng.widgets.rungroupfrozentable import (
     build_groups,
     column_names,
     compute_group_keys,
-    freeze,
     run_id,
     validate_group_column,
     validate_grouping_function,
@@ -381,23 +380,6 @@ def test_run_id_defaults_and_casts() -> None:
     assert run_id({"ID": " 42 "}, "ID") == 42
 
 
-# -- unit tests: freezing -----------------------------------------------------
-
-
-def test_freeze_makes_nested_values_read_only() -> None:
-    frozen = freeze({"ID": 1, "tags": [1, [2]], "labels": {"a", "b"}, "meta": {"a": {"b": 1}}})
-    assert isinstance(frozen, MappingProxyType)
-    assert frozen["tags"] == (1, (2,))
-    assert frozen["labels"] == frozenset({"a", "b"})
-    assert isinstance(frozen["labels"], frozenset)
-    assert isinstance(frozen["meta"], MappingProxyType)
-    assert isinstance(frozen["meta"]["a"], MappingProxyType)
-    with pytest.raises(TypeError):
-        frozen["ID"] = 2
-    with pytest.raises(TypeError):
-        frozen["meta"]["a"]["b"] = 2
-
-
 # -- widget tests: live element via the user simulation -----------------------
 
 
@@ -498,40 +480,95 @@ async def test_locks_group_column_and_keeps_runtable_options(user: User) -> None
     assert opts["columnDefs"][3][":comparator"] == NUMBER_COMPARATOR
 
 
-async def test_rows_are_read_only_copies(user: User) -> None:
+async def test_rows_are_the_callers_dicts(user: User) -> None:
     await user.open("/rungroupfrozentable")
-    rows = [{"ID": 1, "Title": "A", "tags": ["x"], "meta": {"k": 1}}]
+    rows = [{"ID": 1, "Title": "A", "tags": ["x"], "meta": {"k": 1}}, {"ID": 2, "Title": "B"}]
     original = copy.deepcopy(rows)
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
-    stored = widget.rows[0]
-    assert stored is not rows[0]
-    assert dict(stored) == {"ID": 1, "Title": "A", "tags": ("x",), "meta": MappingProxyType({"k": 1})}
-    with pytest.raises(TypeError):
-        stored["ID"] = 2
-    with pytest.raises(TypeError):
-        stored["meta"]["k"] = 2
-    # The caller's dicts are not mutated or enriched.
+    assert isinstance(widget.rows, tuple)
+    assert all(stored is row for stored, row in zip(widget.rows, rows))
+    # The widget does not modify the dictionaries, nor add its hidden field to them.
     assert rows == original
-    assert GROUP_INDEX_KEY not in stored
+    assert all(GROUP_INDEX_KEY not in row for row in widget.rows)
 
 
-async def test_caller_changes_have_no_effect(user: User) -> None:
+async def test_changes_to_the_callers_list_have_no_effect(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    rows = [{"ID": 1, "Title": "A"}, {"ID": 2, "Title": "B"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
+    first, second = rows
+    row_data = copy.deepcopy(widget._table.options["rowData"])
+
+    rows.append({"ID": 3, "Title": "C"})
+    rows.reverse()
+    assert len(widget.rows) == 2
+    assert widget.rows[0] is first and widget.rows[1] is second
+    rows.clear()
+
+    assert len(widget.rows) == 2
+    assert widget.rows[0] is first and widget.rows[1] is second
+    assert widget.groups == ((0,), (1,))
+    assert widget.group_keys == ("A", "B")
+    assert widget._table.options["rowData"] == row_data
+
+
+async def test_an_added_key_is_visible_through_every_accessor(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    rows = [{"ID": 1, "Title": "A"}, {"ID": 2, "Title": "A"}, {"ID": 3, "Title": "B"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
+    row_data = copy.deepcopy(widget._table.options["rowData"])
+    _stub_selection(monkeypatch, widget, [{"Title": "A", GROUP_INDEX_KEY: 0}])
+
+    rows[1]["Extra"] = 42
+
+    assert widget.rows[1]["Extra"] == 42
+    assert widget.rows_for_group(0)[1]["Extra"] == 42
+    assert (await widget.selected_source_rows())[1]["Extra"] == 42
+    assert widget.groups == ((0, 1), (2,))
+    assert widget._table.options["rowData"] == row_data
+
+
+async def test_nested_values_are_shared_and_cells_are_not_recomputed(user: User) -> None:
     await user.open("/rungroupfrozentable")
     rows = [{"ID": 1, "Title": "A", "tags": ["x"]}, {"ID": 2, "Title": "B", "tags": []}]
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
     row_data = copy.deepcopy(widget._table.options["rowData"])
 
-    rows[0]["Title"] = "B"
     rows[0]["tags"].append("y")
-    rows.append({"ID": 3, "Title": "C", "tags": []})
+    rows[0]["Title"] = "B"
 
+    assert widget.rows[0]["tags"] == ["x", "y"]
+    assert widget.rows[0]["Title"] == "B"
+    # The keys, the groups, and the cells are computed once, so they keep their construction values.
+    assert widget.group_keys == ("A", "B")
     assert widget.groups == ((0,), (1,))
-    assert widget.rows[0]["Title"] == "A"
-    assert widget.rows[0]["tags"] == ("x",)
-    assert len(widget.rows) == 2
     assert widget._table.options["rowData"] == row_data
+
+
+async def test_functions_receive_the_callers_dicts(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    rows = [{"ID": 1, "Title": "A"}, {"ID": 2, "Title": "A"}]
+    grouped, summarized = [], []
+
+    def group_by_title(row):
+        grouped.append(row)
+        return row["Title"]
+
+    def summarize(members):
+        summarized.extend(members)
+        return len(members)
+
+    with user:
+        RunGroupFrozenTable(
+            rows=rows, grouping_function=group_by_title, group_column="Title", summary_columns=(("Count", summarize),)
+        )
+    # Both rows form one group, so the summary function receives them together, in order.
+    assert [id(row) for row in grouped] == [id(row) for row in rows]
+    assert [id(row) for row in summarized] == [id(row) for row in rows]
 
 
 async def test_constructor_validates(user: User) -> None:

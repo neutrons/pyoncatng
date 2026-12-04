@@ -1,6 +1,6 @@
 """Helpers for grouping run rows, free of NiceGUI imports.
 
-A grouping function receives one row (the read-only mapping of one run) and returns the key of the group that the run
+A grouping function receives one row (the dictionary of one run) and returns the key of the group that the run
 belongs to. The key keeps the type that the function returns. A key must be text or a scalar value:
 :func:`guard_grouping_function` replaces a non-text iterable or an unhashable value with ``None`` and logs it.
 """
@@ -8,9 +8,12 @@ belongs to. The key keeps the type that the function returns. A key must be text
 import functools
 import logging
 from collections.abc import Iterable
-from typing import Any, Callable, Mapping, Sequence, Tuple
+from typing import Any, Callable, Dict, Mapping, Sequence, Tuple
 
 Row = Mapping[str, Any]
+
+# A run dictionary that a table stores, and to which its owner may add keys.
+RowDict = Dict[str, Any]
 
 # The shared logger of the package. Handlers and levels belong to the application.
 logger = logging.getLogger("PYONCATNG")

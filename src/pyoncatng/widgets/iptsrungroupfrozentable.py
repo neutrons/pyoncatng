@@ -43,6 +43,7 @@ from pyoncatng.widgets.iptstable import (
 from pyoncatng.widgets.rungroupfrozentable import (
     Group,
     Row,
+    RowDict,
     RunGroupFrozenTable,
     SummaryColumn,
     validate_group_column,
@@ -109,7 +110,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         may be disconnected when passed; a failed **Load** reports the problem
         in the message area.
     grouping_function : Callable[[Mapping[str, Any]], Any]
-        Function that receives the read-only mapping of one run, with the
+        Function that receives the dictionary of one run, with the
         columns of ``processing_variables`` and ``ID``, and returns the key of
         its group. Use :func:`pyoncatng.by_pv` to group by one column. See
         :class:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable`
@@ -351,11 +352,11 @@ class IPTSRunGroupFrozenTable(ui.card):
         """Return the :attr:`groups` entries of the selected rows."""
         return await self._table.selected_groups()
 
-    async def selected_source_rows(self) -> Tuple[Row, ...]:
+    async def selected_source_rows(self) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of the selected groups."""
         return await self._table.selected_source_rows()
 
-    def rows_for_group(self, group_index: int) -> Tuple[Row, ...]:
+    def rows_for_group(self, group_index: int) -> Tuple[RowDict, ...]:
         """Return the :attr:`rows` of one group.
 
         Raises
@@ -368,8 +369,11 @@ class IPTSRunGroupFrozenTable(ui.card):
     # -- read-only properties -----------------------------------------------
 
     @property
-    def rows(self) -> Tuple[Row, ...]:
-        """Read-only rows of the last **Load**, one per run, newest first."""
+    def rows(self) -> Tuple[RowDict, ...]:
+        """The row dictionaries of the last **Load**, one per run, newest first.
+
+        Keys added to them stay visible until the next **Load**, which replaces the inner table.
+        """
         return self._table.rows
 
     @property
