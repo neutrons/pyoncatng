@@ -1,4 +1,12 @@
-"""Recordings of ONCat responses: how they are named and how they are stored.
+"""Recordings of ONCat responses, fake ONCat agents, and the command that creates the recordings.
+
+This module serves tests and offline use, not production code. An application that reuses the pyoncatng widgets
+imports it to test them without signing in to ONCat, and to record the experiments that it needs:
+
+* ``RecordedAgent`` answers ``Run.list`` from recordings of real ONCat responses kept in a directory of the
+  application, and ``FakeAgent`` is a scriptable agent. ``patch_build_agent`` wires either in place of the real agent.
+* ``python -m pyoncatng.core.records --directory <directory> <facility> <instrument> IPTS-<number>`` signs in to
+  ONCat and records the runs of one experiment.
 
 A recording holds the runs of one experiment (one facility, instrument, and IPTS) as returned by ONCat. It is a
 gzip-compressed JSON file. The file name is the truncated SHA-256 digest of the canonical request text, so that the
@@ -22,6 +30,20 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 import pyoncat
+
+__all__ = [
+    "DEFAULT_PROJECTION",
+    "FakeAgent",
+    "RecordedAgent",
+    "RecordingNotFoundError",
+    "RecordingStore",
+    "patch_build_agent",
+    "read_recording",
+    "recording_name",
+    "write_recording",
+]
+
+# --- Recordings: naming and file format ---
 
 RECORDING_FORMAT = 2
 _NAME_DIGEST_LENGTH = 32
@@ -101,6 +123,9 @@ def write_recording(
 def read_recording(path: Union[str, Path]) -> Dict[str, Any]:
     """Read a recording written by :func:`write_recording`.
 
+    A newer pyoncatng reads the recordings of older formats, and a change of the layout of a recording raises
+    ``RECORDING_FORMAT``.
+
     Raises
     ------
     ValueError
@@ -111,6 +136,9 @@ def read_recording(path: Union[str, Path]) -> Dict[str, Any]:
     if document.get("format") != RECORDING_FORMAT:
         raise ValueError(f"Unsupported recording format {document.get('format')!r} in {path}.")
     return document
+
+
+# --- Store: querying the recordings of a directory ---
 
 
 class RecordingNotFoundError(pyoncat.NotFoundError):
@@ -207,6 +235,9 @@ class RecordingStore:
         if projection is not None:
             runs = [project(run, projection) for run in runs]
         return [pyoncat.ONCatObject(content=run) for run in runs]
+
+
+# --- Fake agents ---
 
 
 class _Facility:
@@ -329,7 +360,7 @@ class RecordedAgent(FakeAgent):
         returns an empty list, as the real service does for an unknown experiment.
 
     The login scripting, the facility probe, and the observations of :class:`FakeAgent` work unchanged;
-    ``run_result`` is not used.
+    ``run_result`` is not used. A newer pyoncatng reads the recordings of older formats.
     """
 
     def __init__(self, directory: Union[str, Path], *, on_missing: str = "raise") -> None:
@@ -348,6 +379,35 @@ class RecordedAgent(FakeAgent):
             raise
 
 
+# --- Fixture helper ---
+
+
+def patch_build_agent(monkeypatch, agent):
+    """Patch ``build_agent`` so that the service and the widgets use ``agent``.
+
+    ``monkeypatch`` is the pytest fixture of that name. ``agent`` records the arguments that ``build_agent`` was called
+    with (``built``) and captures the token getter, the token setter and the verification handler that the caller wired
+    in. Returns ``agent``.
+    """
+
+    def _build(oncat_url, client_id, *, token_getter, token_setter, verification_handler, scopes=None, timeout=10.0):
+        agent.built = {
+            "oncat_url": oncat_url,
+            "client_id": client_id,
+            "scopes": scopes,
+            "timeout": timeout,
+        }
+        agent.token_getter = token_getter
+        agent.token_setter = token_setter
+        agent.verification_handler = verification_handler
+        return agent
+
+    monkeypatch.setattr("pyoncatng.core.service.build_agent", _build)
+    return agent
+
+
+# --- Recorder ---
+#
 # The recorder. It records the runs of one ONCat experiment, so that tests can replay them offline. It signs in
 # with the device flow, so a browser is needed. Usage:
 #
@@ -355,8 +415,9 @@ class RecordedAgent(FakeAgent):
 #
 # The recording is written to the directory given by ``--directory`` under an obfuscated name. Recording an
 # experiment again replaces its file.
-# The projection that returns every processing variable of a run.
-DEFAULT_PROJECTION = ["datafiles.raw.metadata"]
+
+# The projection that returns every processing variable of a run, and the statistics of its logs.
+DEFAULT_PROJECTION = ["datafiles.raw.metadata", "datafiles.raw.statistics"]
 
 # Entries such as ``user1`` hold the name and facility user ID of a member of the experiment team. The widgets do not
 # read them, and the recordings are public, so they are not recorded.

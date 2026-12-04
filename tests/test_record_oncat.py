@@ -31,6 +31,10 @@ def source() -> FakeAgent:
     return agent
 
 
+def test_default_projection_holds_the_metadata_and_the_statistics() -> None:
+    assert DEFAULT_PROJECTION == ["datafiles.raw.metadata", "datafiles.raw.statistics"]
+
+
 def test_record_writes_a_recording_that_the_store_reads_back(source, tmp_path) -> None:
     report = record(source, **REQUEST, directory=tmp_path)
     assert report["path"] == tmp_path / recording_name("SNS", "USANS", "IPTS-24703")
