@@ -4,11 +4,11 @@ import os
 from pathlib import Path
 
 import pytest
-from fakes import FakeAgent, RecordedAgent
 from nicegui import app
 from nicegui.testing import User
 
 import pyoncatng.configuration as configuration
+from pyoncatng.core.records import FakeAgent, RecordedAgent
 
 TEST_CONFIG = os.path.join(os.path.dirname(__file__), "data", "configuration.ini")
 # Where the recordings of real ONCat responses are kept.

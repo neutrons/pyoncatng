@@ -7,10 +7,10 @@ request time, so a test can patch the agent before opening a page.
 """
 
 from conftest import RECORDINGS_DIRECTORY
-from fakes import FakeAgent, RecordedAgent
 from nicegui import ui
 
 from pyoncatng import by_pv
+from pyoncatng.core.records import FakeAgent, RecordedAgent
 from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable

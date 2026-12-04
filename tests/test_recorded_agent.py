@@ -2,10 +2,15 @@
 
 import pyoncat
 import pytest
-from fakes import FakeAgent, RecordedAgent
 
 import pyoncatng.core.service as service
-from pyoncatng.core.records import RecordingNotFoundError, recording_name, write_recording
+from pyoncatng.core.records import (
+    FakeAgent,
+    RecordedAgent,
+    RecordingNotFoundError,
+    recording_name,
+    write_recording,
+)
 
 TITLE = "datafiles.raw.metadata.entry.title"
 REQUEST = {"facility": "SNS", "instrument": "USANS", "experiment": "IPTS-24703"}
