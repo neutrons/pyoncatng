@@ -498,16 +498,17 @@ async def test_changes_to_the_callers_list_have_no_effect(user: User) -> None:
     rows = [{"ID": 1, "Title": "A"}, {"ID": 2, "Title": "B"}]
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
-    stored = widget.rows
+    first, second = rows
     row_data = copy.deepcopy(widget._table.options["rowData"])
 
     rows.append({"ID": 3, "Title": "C"})
     rows.reverse()
-    assert widget.rows == stored
+    assert len(widget.rows) == 2
+    assert widget.rows[0] is first and widget.rows[1] is second
     rows.clear()
 
-    assert widget.rows == stored
-    assert all(current is before for current, before in zip(widget.rows, stored))
+    assert len(widget.rows) == 2
+    assert widget.rows[0] is first and widget.rows[1] is second
     assert widget.groups == ((0,), (1,))
     assert widget.group_keys == ("A", "B")
     assert widget._table.options["rowData"] == row_data
@@ -565,8 +566,9 @@ async def test_functions_receive_the_callers_dicts(user: User) -> None:
         RunGroupFrozenTable(
             rows=rows, grouping_function=group_by_title, group_column="Title", summary_columns=(("Count", summarize),)
         )
-    assert all(any(seen is row for row in rows) for seen in grouped + summarized)
-    assert len(grouped) == len(summarized) == 2
+    # Both rows form one group, so the summary function receives them together, in order.
+    assert [id(row) for row in grouped] == [id(row) for row in rows]
+    assert [id(row) for row in summarized] == [id(row) for row in rows]
 
 
 async def test_constructor_validates(user: User) -> None:

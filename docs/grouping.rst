@@ -64,7 +64,7 @@ Grouping by a Computed Value
 A grouping function can compute the key from the run in any way. It receives the
 dictionary of the run and returns the key. In the IPTS table, the dictionary
 holds ``ID`` and one entry per processing variable. In ``RunGroupFrozenTable``,
-it holds the keys of the run dictionary. It does not hold ``First``, ``Last``, or
+it is the run dictionary that you passed in ``rows``. It does not hold ``First``, ``Last``, or
 ``Size``, which the table computes for each group. This function groups the runs by the first word of the title, so that
 ``Sample X 25C`` and ``Sample X 50C`` fall in one group called ``Sample``:
 
@@ -128,7 +128,7 @@ By default, the columns that follow the group column are ``First``, ``Last``, an
    A function that receives the rows of **one group** and returns the value to show. The cell keeps the type of
    the value, so ``First``, ``Last``, and ``Size`` hold integers. A value of ``None`` gives a blank cell, as in
    the group column. A list, a mapping, or another value that the table cannot show also gives a blank cell
-   and a log record.
+   and a log record. The function must not modify the rows that it receives, which are your dictionaries.
 
 The default is the constant ``DEFAULT_SUMMARY_COLUMNS``:
 

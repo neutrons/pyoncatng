@@ -366,6 +366,7 @@ class RunGroupFrozenTable(ui.card):
         the type that the function returns. ``None`` and ``NaN`` give the group whose key is ``None``, shown
         blank, and so does a non-text iterable or an unhashable result, which is also logged to the ``"PYONCATNG"``
         logger. ``""`` is a different key. Use :func:`pyoncatng.by_pv` to group by the value of one key.
+        The function must not modify the rows that it receives: they are the caller's dictionaries.
     group_column : str
         Name of the first column, which shows the key of each group. It must be
         a non-empty string that is neither the label of a summary column nor
@@ -376,7 +377,8 @@ class RunGroupFrozenTable(ui.card):
     summary_columns : Sequence[tuple of (str, Callable)], optional
         Label and function of each column that follows the group column, in
         display order. Each function receives the member rows of one group and
-        returns the value to display, which keeps its type. ``None`` gives a blank cell. Defaults to
+        returns the value to display, which keeps its type. ``None`` gives a blank cell. A function must not
+        modify the rows that it receives: they are the caller's dictionaries. Defaults to
         ``DEFAULT_SUMMARY_COLUMNS``, the ``First``, ``Last``, and ``Size`` columns. An empty sequence gives a table
         with only the group column. Labels must be non-empty, unique, and different from
         ``group_column`` and ``"_group_index"``. Functions built with

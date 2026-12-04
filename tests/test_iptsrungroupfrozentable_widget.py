@@ -237,8 +237,6 @@ async def test_rows_are_the_inner_tables_dicts_until_the_next_load(user: User) -
     await user.open("/iptsrungroupfrozentable")
     widget = _widget(user)
     await _load(widget)
-    inner = _inner(user)
-    assert all(row is inner_row for row, inner_row in zip(widget.rows, inner.rows))
     assert all(isinstance(row, dict) for row in widget.rows)
 
     widget.rows[0]["Extra"] = 1

@@ -43,10 +43,10 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
 
 ## Notes
 
-- The widget cannot be changed after it is created: it keeps the order and the
-  number of the input rows, computes the groups and the summary cells once, and
-  does not expose methods that replace the table's data. Keys that the
-  application adds to the run dictionaries remain visible through `rows`.
+- The order and the number of the rows, the groups, and the summary cells are
+  fixed after the widget is created, and the widget does not expose methods that
+  replace the table's data. Keys that the application adds to the run
+  dictionaries remain visible through `rows`.
 - Fetching data from ONCat is intentionally out of scope here. In a real
   application you would build the `rows` (a list of per-run dicts) from an
   ONCat query and pass them to `RunGroupFrozenTable(...)`.

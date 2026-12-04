@@ -229,13 +229,14 @@ and rows cannot be dragged.
 
 `RunGroupFrozenTable` groups run dictionaries with a grouping function and shows
 one row per group, where [`RunTable`](#run-table) shows one row per run. Unlike `RunTable`,
-it cannot be changed after it is created: it is a `ui.card` that wraps a private
+its data cannot be replaced after it is created: it is a `ui.card` that wraps a private
 `RunTable`, and it does not expose the methods that replace the table's data
 (such as `set_rows()`, `options`, or `run_grid_method()`). The wrapped table
 keeps every `RunTable` interaction rule: read-only cells, a locked first column,
 movable remaining columns, sortable columns, no row dragging, and multi-row
-selection. The name refers to the data: `rows`, `groups`, and `group_keys` never
-change, although you can sort and reorder the displayed rows. The selection
+selection. The name refers to the data: the order and the number of the rows,
+the groups, and the cells never change, although you can add keys to the run
+dictionaries and sort and reorder the displayed rows. The selection
 returns the same groups whatever the displayed order.
 
 ```python
@@ -264,7 +265,8 @@ Constructor arguments:
   `None`, shown with a blank cell. So does a list, tuple, dictionary, or other
   value that cannot serve as a key, and the table logs it. The empty string is a
   different key and forms its own group, which also looks blank.
-  `by_pv(name)` builds the function that groups by the value of one key.
+  `by_pv(name)` builds the function that groups by the value of one key. The
+  function must not modify the dictionary that it receives, which is yours.
 - `group_column` — the name of the leftmost column, which shows the key of each
   group. It must be a non-empty string that is not the label of a summary column,
   or `_group_index`.
@@ -274,7 +276,8 @@ Constructor arguments:
 - `summary_columns` — the `(label, function)` pairs of the columns that follow
   the group column; see {ref}`Summary Columns <summary-columns>`. Defaults to
   `DEFAULT_SUMMARY_COLUMNS`, the `First`, `Last`, and `Size` columns. `None` is
-  not accepted.
+  not accepted. A function must not modify the rows that it receives, which are
+  your dictionaries.
 
 The constructor raises `ValueError` if `rows` is empty, `grouping_function` is not
 callable or fails for a run (the message names the run), `group_column` or
