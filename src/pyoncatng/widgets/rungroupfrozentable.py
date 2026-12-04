@@ -10,14 +10,17 @@ cells, locked first column, movable remaining columns, sortable columns, no row
 dragging, multi-row selection) while the widget exposes none of the methods that
 replace the grid's data.
 
-The widget cannot be changed after it is created. "Frozen" refers to this data, not to the view: the user can sort
-the displayed groups, and the table opens sorted by the group key in descending order, with blank keys last. The
-selection accessors return the same groups whatever the displayed order, because they resolve the selected rows
-through ``"_group_index"``.
+The order and the number of the rows, the groups, and the displayed cells cannot be changed after the table is
+created. "Frozen" refers to these, not to the view: the user can sort the displayed groups, and the table opens sorted
+by the group key in descending order, with blank keys last. The selection accessors return the same groups whatever
+the displayed order, because they resolve the selected rows through ``"_group_index"``.
 
-* ``rows`` holds deep copies of the input rows, each stored as a read-only
-  mapping (:class:`types.MappingProxyType`). Nested dicts become read-only
-  mappings and nested lists become tuples.
+* ``rows`` is a tuple that holds the input row dictionaries themselves, in input order, not copies. The tuple is a
+  snapshot of the sequence that was passed, so appending, removing, or reordering the caller's list afterwards has no
+  effect, and the indexes in ``groups`` keep identifying the same rows. Keys that the caller adds to a dictionary are
+  visible in ``rows``. The widget never modifies the dictionaries. The group keys and the summary cells are computed
+  once, when the table is created, so a value that the grouping function or a summary function reads, including a
+  nested value, must not be changed afterwards.
 * ``groups`` is a tuple of tuples of indexes into ``rows``.
 * ``group_keys`` is the tuple of group keys, aligned with ``groups``. A key keeps the type that the grouping function
   returns. ``None``, ``NaN``, and any result that cannot serve as a key form one group whose key is ``None``.
@@ -32,10 +35,8 @@ reported. ``RunGroupFrozenTable.empty(group_column=...)`` creates a table with t
 column headers and no rows for the cases where an empty table is intended.
 """
 
-import copy
 import logging
-from types import MappingProxyType
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, cast
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
 from nicegui import ui
 from nicegui.json import dumps
@@ -70,34 +71,6 @@ SummaryColumn = Tuple[str, Callable[[Sequence[Row]], Any]]
 
 
 # -- pure helpers (unit-testable without a UI context) -----------------------
-
-
-def freeze(value: Any) -> Any:
-    """Return a read-only version of ``value``.
-
-    Mappings become :class:`types.MappingProxyType` views over new dicts, lists
-    and tuples become tuples, and sets become frozensets, recursively. Other
-    values are returned as they are. Call this on a deep copy so that no other
-    reference to the underlying containers exists.
-
-    Parameters
-    ----------
-    value : Any
-        The value to convert.
-
-    Returns
-    -------
-    Any
-        A read-only mapping if ``value`` is a mapping, a tuple if it is a list
-        or tuple, a frozenset if it is a set, and ``value`` itself otherwise.
-    """
-    if isinstance(value, Mapping):
-        return MappingProxyType({key: freeze(item) for key, item in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(freeze(item) for item in value)
-    if isinstance(value, (set, frozenset)):
-        return frozenset(freeze(item) for item in value)
-    return value
 
 
 def validate_group_column(
@@ -374,17 +347,19 @@ def column_names(group_column: str, summary_columns: Sequence[SummaryColumn] = D
 
 
 class RunGroupFrozenTable(ui.card):
-    """Read-only table with one row per group of runs; fixed after creation.
+    """Table with one row per group of runs; the rows and the groups are fixed after creation.
 
     Parameters
     ----------
     rows : Sequence[Mapping[str, Any]]
         Non-empty sequence of run dictionaries. Each must contain ``run_idkey``.
-        The widget stores read-only deep copies, so later changes to the
-        caller's list or dicts have no effect, and the caller's dicts are never
-        mutated or enriched.
+        The widget stores a tuple of these dictionaries, not copies of them, so appending, removing, or reordering
+        the caller's list afterwards has no effect, but keys that the caller adds to a dictionary are visible in
+        :attr:`rows`. Nested values are shared with the caller. The widget never modifies the dictionaries. The group
+        keys and the summary cells are computed once, so a value that ``grouping_function`` or a summary function
+        reads must not be changed after the table is created.
     grouping_function : Callable[[Mapping[str, Any]], Any]
-        Function that receives the read-only mapping of one run and returns the
+        Function that receives the dictionary of one run and returns the
         key of its group, called once per row. Rows with equal keys (exact
         equality, no whitespace or case normalization) form one group. A key keeps
         the type that the function returns. ``None`` and ``NaN`` give the group whose key is ``None``, shown
@@ -450,21 +425,21 @@ class RunGroupFrozenTable(ui.card):
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
         _allow_empty: bool = False,
     ) -> None:
-        frozen_rows = tuple(freeze(copy.deepcopy(dict(row))) for row in rows)
+        stored_rows = tuple(rows)
         columns = validate_summary_columns(summary_columns, group_column, run_idkey)
         validate_group_column(group_column, [label for label, _ in columns])
         if grouping_function is not None or not _allow_empty:
             validate_grouping_function(grouping_function)
-        validate_rows(frozen_rows, run_idkey, allow_empty=_allow_empty)
-        # The function receives the frozen rows and is called once per row. The keys are stored and reused by the UI.
-        keys = compute_group_keys(frozen_rows, grouping_function)
+        validate_rows(stored_rows, run_idkey, allow_empty=_allow_empty)
+        # The function receives the caller's rows and is called once per row. The keys are stored and reused by the UI.
+        keys = compute_group_keys(stored_rows, grouping_function)
         groups, group_keys = build_groups(keys)
         super().__init__()
         self._grouping_function = grouping_function
         self._group_column = group_column
         self._run_idkey = run_idkey
         self._summary_columns = columns
-        self._rows: Tuple[Row, ...] = frozen_rows
+        self._rows: Tuple[Row, ...] = stored_rows
         self._groups = groups
         self._group_keys = group_keys
         self._build_ui()
@@ -541,7 +516,7 @@ class RunGroupFrozenTable(ui.card):
 
     @property
     def rows(self) -> Tuple[Row, ...]:
-        """Read-only deep copies of the input rows, in input order."""
+        """The input row dictionaries, not copies, in input order. The order and the number of rows never change."""
         return self._rows
 
     @property
@@ -635,7 +610,7 @@ class RunGroupFrozenTable(ui.card):
         Returns
         -------
         tuple of Mapping[str, Any]
-            The read-only rows of the selected groups, ordered by group and then
+            The rows of the selected groups, ordered by group and then
             by index within the group. Empty when nothing is selected.
         """
         return tuple(
@@ -655,7 +630,7 @@ class RunGroupFrozenTable(ui.card):
         Returns
         -------
         tuple of Mapping[str, Any]
-            The read-only rows of the group, in ascending index order.
+            The rows of the group, in ascending index order.
 
         Raises
         ------
