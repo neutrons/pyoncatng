@@ -17,6 +17,7 @@ from nicegui.testing import User
 
 from pyoncatng.widgets.iptstable import COLUMN_SPEC, IPTSTable, validate_processing_variables
 from pyoncatng.widgets.runtable import RunTable
+from pyoncatng.widgets.sorting import NUMBER_COMPARATOR
 
 # A sample run as returned by ONCat with a flat, dot-path projection (which is
 # what ``run.get("datafiles.raw.metadata.entry.title")`` resolves to for the real
@@ -138,6 +139,8 @@ async def test_iptstable_load_populates_table(user: User) -> None:
     assert widget._agent.run_kwargs["instrument"] == "USANS"
     assert widget._agent.run_kwargs["projection"] == IPTSTable.build_projection()
     assert widget._agent.run_kwargs["sort_direction"] == "DESCENDING"
+    # The columns are classified again from the loaded rows: the integer ID sorts by number.
+    assert _table(user).options["columnDefs"][0][":comparator"] == NUMBER_COMPARATOR
     # The child RunTable carries the mapped row.
     row_data = _table(user).options["rowData"]
     assert row_data == [

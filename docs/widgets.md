@@ -70,10 +70,18 @@ Select runs by clicking: click a row to select it, `Ctrl`/`Cmd` + click to add
 or remove individual rows, and `Shift` + click to select a contiguous range. The
 application then uses the selected runs.
 
+Click a column header to sort the rows by that column in ascending order, and
+click it again for descending order. One column sorts at a time. A column whose
+values are all numbers sorts by value, and any other column sorts as text, with
+upper case before lower case, so `10` comes before `9` and `B` comes before `a`.
+Empty cells come last in both directions. A new table opens sorted by the
+leftmost column in descending order, and loading new rows clears any sort that you
+chose. A column whose cells hold lists or other nested values is not meant for
+sorting, and its order is not specified.
+
 Columns can be reordered by dragging their headers, except the leftmost column
-(the run number, by default), which stays in place. The table's contents are
-fixed: cells cannot be edited, clicking a header does not sort the rows, and
-rows cannot be dragged, so the runs keep the order the application gave them.
+(the run number, by default), which stays in place. Cells cannot be edited, and
+rows cannot be dragged.
 
 ### Implementation Details
 
@@ -85,7 +93,11 @@ all the same string. Each row is a flat dict, so a column name that contains a
 dot, such as `motor.readX`, is a plain key of the row, not a path into nested
 data. The `key_column` (`run_number` by default) is locked to
 the leftmost position and must be one of the columns. `set_rows` replaces the
-displayed rows, keeping their order.
+displayed rows, clears the selection and any sort that the user chose, and shows
+the rows by decreasing value of `key_column`; the rows that you pass are never
+reordered. A value counts as a number when it is a number other than a `bool`,
+including NumPy numbers and `Decimal`, and as empty when it is `None`, `NaN`, an
+infinite value, or text with only whitespace.
 
 React to the selection by registering a callback with `on_selection_change` and
 reading the selected rows with the inherited async `get_selected_rows` (see the
@@ -123,8 +135,8 @@ run.
 
 The IPTS run table lists the runs of one experiment. Type the experiment's IPTS
 number, either as a bare number such as `24703` or as `IPTS-24703`, and click
-**Load** or press `Enter`. The table then shows one row per run, most recent
-first, with the run `ID` in the leftmost column.
+**Load** or press `Enter`. The table then shows one row per run, sorted by the
+run `ID` in the leftmost column with the most recent run first.
 
 The field suggests the IPTS number that you loaded last as its grey placeholder text.
 The field shows no suggestion before you have loaded one. The number is remembered per
@@ -138,7 +150,7 @@ You must be signed in to ONCat first, usually with the [login card](#oncatlogin)
 on the same page. If the runs cannot be loaded, for example because you are not
 signed in or the IPTS number does not exist, a message appears below the table.
 
-Select, reorder, and browse the rows as in the [run table](#run-table).
+Select, sort, reorder, and browse the rows as in the [run table](#run-table).
 
 ### Implementation Details
 
@@ -207,9 +219,11 @@ contiguous range. The application then uses the runs of the selected groups;
 the [RunGroupFrozenTable tutorial](tutorials.md), for example, lists them in a
 second table.
 
-Columns other than the leftmost one can be reordered by dragging their headers.
-The table's contents are fixed: cells cannot be edited, clicking a header does
-not sort the rows, and rows cannot be dragged.
+Click a column header to sort the groups as in the [run table](#run-table). The
+table opens sorted by the leftmost column, the group key, in descending order,
+with blank keys last. Columns other than the leftmost one can be reordered by
+dragging their headers. The table's contents are fixed: cells cannot be edited,
+and rows cannot be dragged.
 
 ### Implementation Details
 
@@ -219,8 +233,10 @@ it cannot be changed after it is created: it is a `ui.card` that wraps a private
 `RunTable`, and it does not expose the methods that replace the table's data
 (such as `set_rows()`, `options`, or `run_grid_method()`). The wrapped table
 keeps every `RunTable` interaction rule: read-only cells, a locked first column,
-movable remaining columns, no row sorting, no row dragging, and multi-row
-selection.
+movable remaining columns, sortable columns, no row dragging, and multi-row
+selection. The name refers to the data: `rows`, `groups`, and `group_keys` never
+change, although you can sort and reorder the displayed rows. The selection
+returns the same groups whatever the displayed order.
 
 ```python
 from pyoncatng import by_pv
@@ -271,9 +287,10 @@ read-only mappings, and nested lists are stored as tuples. Changing the caller's
 list or dicts afterwards has no effect, and the caller's run dictionaries are
 never mutated or enriched. `groups` is a `tuple[tuple[int, ...], ...]`: one
 tuple of ascending indexes into `rows` per group, ordered by the first
-occurrence of the group's key. `group_keys` is a tuple with the key of each
-group, aligned with `groups`: it is the value in the first cell of the group's
-row, with the type that the grouping function returned. `rows`, `groups`,
+occurrence of the group's key, whatever order the table displays. `group_keys`
+is a tuple with the key of each group, aligned with `groups`: it is the value in
+the first cell of the group's row, with the type that the grouping function
+returned. `rows`, `groups`,
 `group_keys`, `grouping_function`, `group_column`, `run_idkey`, and
 `summary_columns` are read-only properties.
 
@@ -329,8 +346,9 @@ Runs that have the same group key, for example the same title, form one group.
 The application chooses the grouping when it creates the widget, either by the
 value of one variable or by a value computed from the run; see
 {doc}`Grouping Runs <grouping>`. Runs that have no value for the variable form
-one group whose leftmost cell is blank. The groups are ordered by their most
-recent run.
+one group whose leftmost cell is blank. The table opens with the groups sorted by
+their key in descending order, with blank keys last; click a column header to sort
+them differently.
 
 The columns are those of the [grouped run table](#grouped-run-table): the
 group key in the leftmost column, then `First`, `Last`, and `Size`. Select
@@ -338,9 +356,10 @@ groups by clicking a row, `Ctrl`/`Cmd` + click to add or remove individual rows,
 `Shift` + click to select a contiguous range, or `Space` to add or remove the row
 that has the keyboard focus. Move the focus with the arrow keys.
 
-Every **Load** of an IPTS number replaces the table and clears the selection,
-including a reload of the same IPTS. The application is told that the selection
-changed, so what it shows for the selected groups is cleared too. If the IPTS
+Every **Load** of an IPTS number replaces the table and clears the selection and
+any sort that you chose, including a reload of the same IPTS. The application
+is told that the selection changed, so what it shows for the selected groups is
+cleared too. If the IPTS
 field is empty, **Load** only shows a message and leaves the table and the
 selection as they are.
 

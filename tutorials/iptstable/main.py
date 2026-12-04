@@ -43,8 +43,8 @@ def index() -> None:
             "**Tip:** click a row to select it (**Ctrl/Cmd + click** to toggle rows, "
             "**Shift + click** to select a range). Drag a column header left or right "
             "to reorder the columns &mdash; except **ID**, which stays pinned as the "
-            "first column. Header clicks do not sort, cells are read-only, and rows "
-            "cannot be dragged, so the run order is fixed."
+            "first column. Click a header to sort a column, ascending "
+            "and then descending. Cells are read-only, and rows cannot be dragged."
         ).classes("text-caption")
 
 

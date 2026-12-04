@@ -9,8 +9,8 @@ can try the widget's interactions:
   caption under the table lists the selected run numbers live.
 * **Drag a column header** left/right to reorder columns...
 * ...except **run_number**, which is locked to the leftmost position.
-* **Clicking a header does nothing** -- rows are never sorted, so the run order
-  is fixed.
+* **Click a header** to sort the rows ascending, and click it again for descending.
+  The table opens sorted by **run_number**, descending.
 * **Cells are read-only** -- double-clicking a cell will not edit it.
 * **Rows cannot be dragged.**
 
@@ -72,8 +72,8 @@ def index() -> None:
         ui.markdown(
             "**Click** a row to select it, **Ctrl/Cmd + click** to toggle rows, and "
             "**Shift + click** to select a range. Drag column headers to reorder them "
-            "&mdash; but **run_number** stays leftmost. Header clicks never sort, cells "
-            "are read-only, and rows cannot be dragged, so the run order is fixed."
+            "&mdash; but **run_number** stays leftmost. Click a header to sort a "
+            "column, ascending and then descending. Cells are read-only, and rows cannot be dragged."
         )
         table = RunTable(columns=COLUMNS, rows=_sample_rows()).style("height: 460px")
 

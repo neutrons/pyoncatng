@@ -10,6 +10,8 @@ the page generates sample run data locally so you can try the widget:
   individual rows, and **Shift + click** to select a contiguous range.
 * The caption lists the selected group indexes, and the bottom table shows the
   source runs of the selected groups.
+* **Click a header** to sort the groups ascending, and click it again for descending.
+  The table opens sorted by ``Title``, descending.
 * **Drag a column header** left/right to reorder columns, except ``Title``,
   which is locked to the leftmost position.
 

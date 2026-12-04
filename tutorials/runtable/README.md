@@ -34,8 +34,8 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
 2. **Reorder columns** — grab a column header and drag it left or right.
 3. **run_number stays first** — it is locked to the leftmost position, so no
    other column can be dragged ahead of it and it cannot itself be moved.
-4. **Header clicks do not sort** — the run order is fixed to the order the rows
-   were supplied in.
+4. **Sort by a column** — click a column header to sort ascending, and click it
+   again for descending. The table opens sorted by `run_number`, descending.
 5. **Cells are read-only** — double-clicking a cell will not edit its value.
 6. **Rows cannot be dragged.**
 
