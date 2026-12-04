@@ -4,8 +4,8 @@ Usage (signs in with the device flow, so a browser is needed)::
 
     pixi run record-oncat SNS USANS IPTS-24703
 
-The recording is written to ``tests/data/oncat`` under an obfuscated name (see :mod:`recordings`). Recording an
-experiment again replaces its file.
+The recording is written to the directory given by ``--directory`` under an obfuscated name (see
+:mod:`pyoncatng.core.records`). Recording an experiment again replaces its file.
 """
 
 import argparse
@@ -17,7 +17,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
-from recordings import RECORDINGS_DIRECTORY, recording_name, write_recording
+from pyoncatng.core.records import recording_name, write_recording
 
 # The projection that returns every processing variable of a run.
 DEFAULT_PROJECTION = ["datafiles.raw.metadata"]
@@ -44,7 +44,7 @@ def record(
     instrument: str,
     experiment: str,
     projection: Sequence[str] = DEFAULT_PROJECTION,
-    directory: Path = RECORDINGS_DIRECTORY,
+    directory: Path,
     allow_empty: bool = False,
 ) -> Dict[str, Any]:
     """Fetch the runs of one experiment through ``agent`` and write their recording.
@@ -128,7 +128,7 @@ def main(argv: Optional[Sequence[str]] = None, *, agent=None) -> int:
     parser.add_argument("instrument", help="for example USANS")
     parser.add_argument("ipts", type=_experiment, metavar="IPTS-<number>", help="for example IPTS-24703")
     parser.add_argument("--projection", nargs="+", default=DEFAULT_PROJECTION, help="metadata paths to record")
-    parser.add_argument("--directory", type=Path, default=RECORDINGS_DIRECTORY, help="where to write the recording")
+    parser.add_argument("--directory", type=Path, required=True, help="where to write the recording")
     parser.add_argument("--allow-empty", action="store_true", help="record an experiment that has no runs")
     args = parser.parse_args(argv)
 

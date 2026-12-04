@@ -4,9 +4,10 @@ The pages use a ``RecordedAgent``, so the widgets load real ONCat responses with
 """
 
 import pytest
+from conftest import RECORDINGS_DIRECTORY
 from nicegui.testing import User
-from recordings import RECORDINGS_DIRECTORY, read_recording, recording_name
 
+from pyoncatng.core.records import read_recording, recording_name
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable
 from pyoncatng.widgets.rungroupfrozentable import RunGroupFrozenTable

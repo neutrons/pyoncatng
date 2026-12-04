@@ -6,6 +6,7 @@ works during the simulation). The page bodies build the widget lazily, at
 request time, so a test can patch the agent before opening a page.
 """
 
+from conftest import RECORDINGS_DIRECTORY
 from fakes import FakeAgent, RecordedAgent
 from nicegui import ui
 
@@ -211,12 +212,14 @@ def iptsrungroupfrozentable_keyed_page() -> None:
 @ui.page("/iptstable-recorded")
 def iptstable_recorded_page() -> None:
     # Answers from the recordings in ``tests/data/oncat``; no sign-in is needed.
-    IPTSTable(agent=RecordedAgent(), facility="SNS", instrument="USANS")
+    IPTSTable(agent=RecordedAgent(RECORDINGS_DIRECTORY), facility="SNS", instrument="USANS")
 
 
 @ui.page("/iptsrungroupfrozentable-recorded")
 def iptsrungroupfrozentable_recorded_page() -> None:
-    IPTSRunGroupFrozenTable(agent=RecordedAgent(), grouping_function=by_pv("Title"), group_column="Title")
+    IPTSRunGroupFrozenTable(
+        agent=RecordedAgent(RECORDINGS_DIRECTORY), grouping_function=by_pv("Title"), group_column="Title"
+    )
 
 
 @ui.page("/iptsinput")

@@ -1,6 +1,7 @@
 """Shared fixtures: test configuration path, a scriptable fake ONCat agent, and one backed by recordings."""
 
 import os
+from pathlib import Path
 
 import pytest
 from fakes import FakeAgent, RecordedAgent
@@ -10,6 +11,8 @@ from nicegui.testing import User
 import pyoncatng.configuration as configuration
 
 TEST_CONFIG = os.path.join(os.path.dirname(__file__), "data", "configuration.ini")
+# Where the recordings of real ONCat responses are kept.
+RECORDINGS_DIRECTORY = Path(__file__).parent / "data" / "oncat"
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +63,7 @@ def fake_agent(monkeypatch):
 @pytest.fixture
 def recorded_agent(monkeypatch):
     """A :class:`RecordedAgent` wired in place of the real agent; ``Run.list`` answers from the recordings."""
-    return _patch_build_agent(monkeypatch, RecordedAgent())
+    return _patch_build_agent(monkeypatch, RecordedAgent(RECORDINGS_DIRECTORY))
 
 
 @pytest.fixture

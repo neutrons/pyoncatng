@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Union
 
 import pyoncat
-from recordings import RECORDINGS_DIRECTORY, RecordingNotFoundError, RecordingStore
+
+from pyoncatng.core.records import RecordingNotFoundError, RecordingStore
 
 
 class _Facility:
@@ -120,18 +121,18 @@ class RecordedAgent(FakeAgent):
 
     Params
     ------
-    directory : str or Path, optional
-        Where the recordings are. Defaults to ``tests/data/oncat``.
+    directory : str or Path
+        Where the recordings are.
     on_missing : str, optional
         What a request without a recording does. ``"raise"`` (the default) raises
-        :class:`recordings.RecordingNotFoundError`, so that a mistyped IPTS fails loudly. ``"empty"`` returns an
-        empty list, as the real service does for an unknown experiment.
+        :class:`pyoncatng.core.records.RecordingNotFoundError`, so that a mistyped IPTS fails loudly. ``"empty"``
+        returns an empty list, as the real service does for an unknown experiment.
 
     The login scripting, the facility probe, and the observations of :class:`FakeAgent` work unchanged;
     ``run_result`` is not used.
     """
 
-    def __init__(self, directory: Union[str, Path] = RECORDINGS_DIRECTORY, *, on_missing: str = "raise") -> None:
+    def __init__(self, directory: Union[str, Path], *, on_missing: str = "raise") -> None:
         if on_missing not in ("raise", "empty"):
             raise ValueError(f"on_missing must be 'raise' or 'empty', got {on_missing!r}.")
         super().__init__()

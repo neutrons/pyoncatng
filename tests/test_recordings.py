@@ -6,7 +6,8 @@ import re
 
 import pyoncat
 import pytest
-from recordings import (
+
+from pyoncatng.core.records import (
     RECORDING_FORMAT,
     RecordingNotFoundError,
     RecordingStore,
