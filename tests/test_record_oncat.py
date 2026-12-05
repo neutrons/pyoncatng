@@ -4,9 +4,18 @@ import argparse
 
 import pyoncat
 import pytest
-from fakes import FakeAgent, RecordedAgent
-from record_oncat import DEFAULT_PROJECTION, _experiment, main, record
-from recordings import RecordingStore, read_recording, recording_name
+
+from pyoncatng.core.records import (
+    DEFAULT_PROJECTION,
+    FakeAgent,
+    RecordedAgent,
+    RecordingStore,
+    _experiment,
+    main,
+    read_recording,
+    record,
+    recording_name,
+)
 
 REQUEST = {"facility": "SNS", "instrument": "USANS", "experiment": "IPTS-24703"}
 CONTENT = [
@@ -104,10 +113,24 @@ def test_main_records_and_prints_the_report(source, tmp_path, capsys) -> None:
     assert "bytes compressed" in output
 
 
-def test_main_passes_the_options_to_record(source, tmp_path) -> None:
-    main(["SNS", "USANS", "IPTS-24703", "--projection", "a.b", "c.d", "--directory", str(tmp_path)], agent=source)
-    assert source.run_kwargs["projection"] == ["a.b", "c.d"]
+def test_main_records_the_default_projection_of_the_experiment(source, tmp_path) -> None:
+    main(["SNS", "USANS", "IPTS-24703", "--directory", str(tmp_path)], agent=source)
+    assert source.run_kwargs["projection"] == DEFAULT_PROJECTION
     assert source.run_kwargs["experiment"] == "IPTS-24703"
+
+
+def test_main_has_no_projection_option(source, tmp_path, capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["SNS", "USANS", "IPTS-24703", "--projection", "a.b", "--directory", str(tmp_path)], agent=source)
+    assert "--projection" in capsys.readouterr().err
+    assert source.run_calls == 0
+
+
+def test_main_requires_a_directory_and_does_not_call_the_agent(source, capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["SNS", "USANS", "IPTS-24703"], agent=source)
+    assert "--directory" in capsys.readouterr().err
+    assert source.run_calls == 0
 
 
 def test_main_allow_empty(tmp_path) -> None:

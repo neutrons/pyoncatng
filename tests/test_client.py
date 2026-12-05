@@ -2,7 +2,6 @@
 
 import pyoncat
 import requests
-from fakes import FakeAgent
 
 from pyoncatng.core.client import (
     ONCAT_SCOPES,
@@ -12,6 +11,7 @@ from pyoncatng.core.client import (
     build_agent,
     classify_session,
 )
+from pyoncatng.core.records import FakeAgent
 
 
 def test_build_agent_passes_device_flow_configuration(monkeypatch):

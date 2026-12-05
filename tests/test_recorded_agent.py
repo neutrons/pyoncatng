@@ -2,10 +2,15 @@
 
 import pyoncat
 import pytest
-from fakes import FakeAgent, RecordedAgent
-from recordings import RecordingNotFoundError, recording_name, write_recording
 
 import pyoncatng.core.service as service
+from pyoncatng.core.records import (
+    FakeAgent,
+    RecordedAgent,
+    RecordingNotFoundError,
+    recording_name,
+    write_recording,
+)
 
 TITLE = "datafiles.raw.metadata.entry.title"
 REQUEST = {"facility": "SNS", "instrument": "USANS", "experiment": "IPTS-24703"}
@@ -75,8 +80,13 @@ def test_fake_agent_still_returns_run_result() -> None:
     assert agent.Run.list(**REQUEST) == [{"id": 1}]
 
 
-def test_recorded_agent_keeps_the_login_scripting() -> None:
-    agent = RecordedAgent()
+def test_recorded_agent_requires_a_directory() -> None:
+    with pytest.raises(TypeError):
+        RecordedAgent()
+
+
+def test_recorded_agent_keeps_the_login_scripting(directory) -> None:
+    agent = RecordedAgent(directory)
     assert agent.has_stored_token() is False
     agent.login()
     assert agent.has_stored_token() is True

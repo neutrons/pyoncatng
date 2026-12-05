@@ -6,10 +6,11 @@ works during the simulation). The page bodies build the widget lazily, at
 request time, so a test can patch the agent before opening a page.
 """
 
-from fakes import FakeAgent, RecordedAgent
+from conftest import RECORDINGS_DIRECTORY
 from nicegui import ui
 
 from pyoncatng import by_pv
+from pyoncatng.core.records import FakeAgent, RecordedAgent
 from pyoncatng.widgets.iptsinput import IPTSInput
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable
@@ -211,12 +212,14 @@ def iptsrungroupfrozentable_keyed_page() -> None:
 @ui.page("/iptstable-recorded")
 def iptstable_recorded_page() -> None:
     # Answers from the recordings in ``tests/data/oncat``; no sign-in is needed.
-    IPTSTable(agent=RecordedAgent(), facility="SNS", instrument="USANS")
+    IPTSTable(agent=RecordedAgent(RECORDINGS_DIRECTORY), facility="SNS", instrument="USANS")
 
 
 @ui.page("/iptsrungroupfrozentable-recorded")
 def iptsrungroupfrozentable_recorded_page() -> None:
-    IPTSRunGroupFrozenTable(agent=RecordedAgent(), grouping_function=by_pv("Title"), group_column="Title")
+    IPTSRunGroupFrozenTable(
+        agent=RecordedAgent(RECORDINGS_DIRECTORY), grouping_function=by_pv("Title"), group_column="Title"
+    )
 
 
 @ui.page("/iptsinput")

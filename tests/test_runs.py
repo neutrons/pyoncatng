@@ -1,8 +1,8 @@
 """Tests for the core ``list_runs`` helper (no NiceGUI needed)."""
 
 import pytest
-from fakes import FakeAgent
 
+from pyoncatng.core.records import FakeAgent
 from pyoncatng.core.runs import list_runs
 
 
