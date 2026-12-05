@@ -229,7 +229,9 @@ def test_store_accepts_a_projection_covered_by_the_recording(store, path: str) -
 
 @pytest.mark.parametrize("path", ["location", "datafiles.raw", "datafiles.raw.metadataX"])
 def test_store_refuses_a_projection_outside_the_recording(store, path: str) -> None:
-    with pytest.raises(ValueError, match=r"does not hold \['" + path + r"'\].*datafiles\.raw\.metadata.*--projection"):
+    with pytest.raises(
+        ValueError, match=r"does not hold \['" + path + r"'\].*datafiles\.raw\.metadata.*projection that covers"
+    ):
         store.list_runs(**REQUEST, projection=[TITLE, path])
 
 

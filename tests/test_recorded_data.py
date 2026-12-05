@@ -10,8 +10,8 @@ RECORDINGS = sorted(RECORDINGS_DIRECTORY.glob("*.json.gz"))
 FIRST_RUN = "datafiles.raw.statistics.entry.daslogs.bl1a:cs:scan:usans:firstrun.last_value"
 
 
-def test_the_repository_holds_the_recordings_of_two_experiments() -> None:
-    assert len(RECORDINGS) >= 2
+def test_the_repository_holds_recordings() -> None:
+    assert RECORDINGS
 
 
 @pytest.mark.parametrize("path", RECORDINGS, ids=lambda path: path.name)

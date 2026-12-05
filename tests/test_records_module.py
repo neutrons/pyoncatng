@@ -76,3 +76,21 @@ def test_patch_build_agent_returns_the_agent_and_captures_the_callables(monkeypa
         "timeout": 5.0,
     }
     assert (agent.token_getter, agent.token_setter, agent.verification_handler) == (getter, setter, handler)
+
+
+def test_sign_in_uses_the_login_settings_of_the_configuration(monkeypatch, tmp_path) -> None:
+    configuration = tmp_path / "configuration.ini"
+    configuration.write_text("[login.oncat]\noncat_url = https://oncat.example\nclient_id = recorder-client\n")
+    monkeypatch.setattr("pyoncatng.configuration.CONFIG_PATH_FILE", str(configuration))
+    agent = FakeAgent()
+    built = {}
+
+    def build_agent(oncat_url, client_id, **_kwargs):
+        built.update(oncat_url=oncat_url, client_id=client_id)
+        return agent
+
+    monkeypatch.setattr("pyoncatng.core.client.build_agent", build_agent)
+
+    assert records._build_signed_in_agent() is agent
+    assert built == {"oncat_url": "https://oncat.example", "client_id": "recorder-client"}
+    assert agent.login_calls == 1

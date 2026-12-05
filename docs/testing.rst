@@ -28,7 +28,7 @@ A test that needs realistic runs asks for the runs of an instrument and IPTS, as
 
    from pyoncatng.core.records import RecordedAgent
 
-   agent = RecordedAgent(Path("tests/data/oncat"))
+   agent = RecordedAgent(Path(__file__).parent / "data" / "oncat")
    runs = agent.Run.list(
        facility="SNS",
        instrument="USANS",
@@ -86,11 +86,11 @@ server that the application uses. An application that needs other settings passe
 ``main(argv, agent=...)``, which is importable from ``pyoncatng.core.records``.
 
 By default the command records ``datafiles.raw.metadata``, which holds every processing variable of a run, and
-``datafiles.raw.statistics``, which holds the first and last value of each log of a run. Use ``--projection`` to
-record other paths, for example a top-level field such as ``location`` that a widget requests. Write the option after
-the experiment, as in ``pixi run record-oncat SNS USANS IPTS-24703 --projection location``: the option takes
-several values and would otherwise take the experiment for one of them. ONCat returns no statistics for the runs of
-IPTS-24703, so their ``statistics`` section is empty.
+``datafiles.raw.statistics``, which holds the first and last value of each log of a run. The command has no option
+to record other paths. A script that needs them, for example a top-level field such as ``location`` that a widget
+requests, calls ``record`` of ``pyoncatng.core.records`` with ``projection=[*DEFAULT_PROJECTION, "location"]``;
+``DEFAULT_PROJECTION`` is a public name of the module and must not be changed in place. ONCat returns no statistics
+for the runs of IPTS-24703, so their ``statistics`` section is empty.
 
 A recording is a compressed JSON file in the directory that was given with ``--directory``. The recordings of this
 repository are in ``tests/data/oncat``: about 1.2 MB for the 278 runs of IPTS-24703 and about 0.7 MB for the 104 runs
@@ -109,7 +109,7 @@ Record only experiments whose metadata may be published. Inspect a new recording
 addresses before committing it.
 
 A recording must not be larger than 8 MiB, which the ``check-added-large-files`` hook of ``pre-commit`` enforces.
-Above about 3 MB, narrow the projection with ``--projection`` before committing. Each version of a recording stays
+Above about 3 MB, narrow the projection before committing, by calling ``record`` with a shorter ``projection``. Each version of a recording stays
 in the git history, so do not record an experiment again without need.
 
 What the Fake Does Not Simulate

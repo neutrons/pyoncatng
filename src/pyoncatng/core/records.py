@@ -133,6 +133,7 @@ def read_recording(path: Union[str, Path]) -> Dict[str, Any]:
     """
     with gzip.open(path, "rb") as packed:
         document = json.loads(packed.read().decode("utf-8"))
+    # Raising RECORDING_FORMAT requires accepting the older numbers here, as the documentation promises.
     if document.get("format") != RECORDING_FORMAT:
         raise ValueError(f"Unsupported recording format {document.get('format')!r} in {path}.")
     return document
@@ -228,7 +229,7 @@ class RecordingStore:
             if uncovered:
                 raise ValueError(
                     f"The recording of {facility}/{instrument}/{experiment} does not hold {uncovered}: it was "
-                    f"recorded with the projection {document['projection']}. Record it again with a --projection "
+                    f"recorded with the projection {document['projection']}. Record it again with a projection "
                     "that covers these paths."
                 )
         runs = sorted(document["runs"], key=lambda run: run["id"], reverse=sort_direction == "DESCENDING")
@@ -519,12 +520,15 @@ def _build_signed_in_agent():
 
 
 def main(argv: Optional[Sequence[str]] = None, *, agent=None) -> int:
-    """Run the command; ``agent`` replaces the signed-in agent (used by the tests)."""
+    """Run the command and return the exit status.
+
+    ``agent`` replaces the agent that the command signs in with. It is supported for application wrappers that
+    sign in with settings other than the ``login.oncat`` section of the configuration, and the tests use it too.
+    """
     parser = argparse.ArgumentParser(description="Record the runs of one ONCat experiment for the tests.")
     parser.add_argument("facility", help="for example SNS")
     parser.add_argument("instrument", help="for example USANS")
     parser.add_argument("ipts", type=_experiment, metavar="IPTS-<number>", help="for example IPTS-24703")
-    parser.add_argument("--projection", nargs="+", default=DEFAULT_PROJECTION, help="metadata paths to record")
     parser.add_argument("--directory", type=Path, required=True, help="where to write the recording")
     parser.add_argument("--allow-empty", action="store_true", help="record an experiment that has no runs")
     args = parser.parse_args(argv)
@@ -534,7 +538,6 @@ def main(argv: Optional[Sequence[str]] = None, *, agent=None) -> int:
         facility=args.facility,
         instrument=args.instrument,
         experiment=args.ipts,
-        projection=args.projection,
         directory=args.directory,
         allow_empty=args.allow_empty,
     )
