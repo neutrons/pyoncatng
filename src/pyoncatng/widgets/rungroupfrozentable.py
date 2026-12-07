@@ -3,17 +3,23 @@
 ``RunGroupFrozenTable`` groups run dictionaries by the value of a grouping
 function of each row and displays one summary row per group, with the columns
 ``[group_column, *summary labels]``, which are ``[group_column, "First", "Last", "Size"]`` by default.
-It is a :class:`nicegui.ui.card` that holds a private
-:class:`~pyoncatng.widgets.runtable.RunTable` (composition, as in
-``IPTSTable``), so the grid keeps every ``RunTable`` interaction rule (read-only
+It is a :class:`nicegui.ui.card` that holds two private
+:class:`~pyoncatng.widgets.runtable.RunTable` instances (composition, as in
+``IPTSTable``) in a splitter: the group table, and to its right the run view, which lists the runs of the selected
+groups. Both grids keep every ``RunTable`` interaction rule (read-only
 cells, locked first column, movable remaining columns, sortable columns, no row
 dragging, multi-row selection) while the widget exposes none of the methods that
-replace the grid's data.
+replace the data of the group table. The user drags the separator to change the widths of the two tables.
 
-The order and the number of the rows, the groups, and the displayed cells cannot be changed after the table is
-created. "Frozen" refers to these, not to the view: the user can sort the displayed groups, and the table opens sorted
-by the group key in descending order, with blank keys last. The selection accessors return the same groups whatever
-the displayed order, because they resolve the selected rows through ``"_group_index"``.
+The run view shows the run ID first and the column of the group key, ``group_column``, second, followed by the other
+columns. The attribute ``show_runview`` hides or shows the run view, and the attribute ``runview_columns`` chooses its
+columns. The cells of the run view are read from the caller's dictionaries at each change of the selection, so a
+value that the caller changes afterwards appears the next time the selection changes.
+
+The order and the number of the rows, the groups, and the cells of the group table cannot be changed after the table
+is created. "Frozen" refers to these, not to the view: the user can sort the displayed groups, and the table opens
+sorted by the group key in descending order, with blank keys last. The selection accessors return the same groups
+whatever the displayed order, because they resolve the selected rows through ``"_group_index"``.
 
 * ``rows`` is a tuple that holds the input row dictionaries themselves, in input order, not copies. The tuple is a
   snapshot of the sequence that was passed, so appending, removing, or reordering the caller's list afterwards has no
@@ -367,7 +373,11 @@ def column_names(group_column: str, summary_columns: Sequence[SummaryColumn] = D
 
 
 def resolve_runview_columns(
-    rows: Sequence[Row], requested: Optional[Sequence[str]], group_column: str, run_idkey: str
+    rows: Sequence[Row],
+    requested: Optional[Sequence[str]],
+    group_column: str,
+    run_idkey: str,
+    log: bool = True,
 ) -> Tuple[str, ...]:
     """Resolve the columns of the run view that follow the run ID.
 
@@ -382,25 +392,32 @@ def resolve_runview_columns(
         ``run_idkey``, which has no entry because the run ID is shown once.
     run_idkey : str
         Key holding the run ID. It is the locked first column of the run view, so it has no entry.
+    log : bool, optional
+        Whether to write the error records. Defaults to ``True``. A repeated name raises whatever its value.
 
     Returns
     -------
     tuple of str
         The columns, starting with ``group_column``. A column with a value that is not showable according to
-        ``_is_showable`` in any row is left out, and one error record per such column goes to the ``"PYONCATNG"``
-        logger. A key that a row lacks reads as ``None``. A repeated name is kept, so that ``RunTable`` rejects it.
+        ``_is_showable`` in any row is left out, and, if ``log`` is true, one error record per such column goes to the
+        ``"PYONCATNG"`` logger. A key that a row lacks reads as ``None``.
+
+    Raises
+    ------
+    ValueError
+        If a name other than ``group_column`` and ``run_idkey`` is repeated, whether or not its values can be shown.
+        The check comes before any error record is logged.
     """
     names = list(dict.fromkeys(key for row in rows for key in row)) if requested is None else list(requested)
+    kept = [name for name in names if name not in (run_idkey, group_column)]
+    if len(set(kept)) != len(kept):
+        raise ValueError(f"runview_columns must not repeat a name, got: {names}.")
     resolved: List[str] = [] if group_column == run_idkey else [group_column]
-    left_out = set()
-    for name in names:
-        if name in (run_idkey, group_column) or name in left_out:
-            continue
+    for name in kept:
         unshowable = next((row for row in rows if not _is_showable(row.get(name))), None)
         if unshowable is None:
             resolved.append(name)
-        else:
-            left_out.add(name)
+        elif log:
             logger.error(
                 _UNSHOWABLE_RUNVIEW_COLUMN_MESSAGE,
                 name,
@@ -510,16 +527,18 @@ class RunGroupFrozenTable(ui.card):
     show_runview : bool, optional
         Whether the run view, to the right of the group table, is visible. Defaults to ``True``. The attribute
         :attr:`show_runview` changes it at any time. While the run view is hidden the group table fills the card, and
-        showing it again restores the position that the user dragged the splitter to.
+        showing it again restores the position that the user dragged the splitter to. The error records about columns
+        that cannot be shown are not written while the run view is hidden, and the run view is not updated by a
+        change of the selection. Both happen when it is shown.
     runview_columns : list of str, optional
         The columns of the run view that follow the run ID, in display order. ``None``, the default, means every key
         of ``rows``, in order of first appearance. The widget does not check the type of the value. The column of
         the group key, ``group_column``, always comes first, whether or not the list holds it, and a name equal to
         ``run_idkey`` is dropped, because the run ID is the locked first column. A column with a value that cannot be
         shown, such as a list, is left out, and one error record per column goes to the ``"PYONCATNG"`` logger. A
-        repeated name makes ``RunTable`` raise ``ValueError``. The cells are read from the caller's dictionaries at
-        each change of the selection, so a value that the caller changes afterwards must not become one that cannot
-        be shown.
+        repeated name raises ``ValueError``, before the card is built. The cells are read from the caller's
+        dictionaries at each change of the selection, so a value that the caller changes afterwards must not become
+        one that cannot be shown.
     _allow_empty : bool, optional
         Internal. Accepts empty ``rows``; only :meth:`empty` sets it. Defaults
         to false, so an empty ``rows`` passed by mistake is still reported.
@@ -529,8 +548,8 @@ class RunGroupFrozenTable(ui.card):
     ValueError
         If ``rows`` is empty, ``grouping_function`` is not callable or raises
         for a row, ``group_column`` is invalid, ``summary_columns`` is invalid
-        (``None`` is rejected), ``show_runview`` is not a ``bool``, or a run ID is missing or not convertible to
-        ``int``.
+        (``None`` is rejected), ``runview_columns`` repeats a name, ``show_runview`` is not a ``bool``, or a run ID
+        is missing or not convertible to ``int``.
 
     Notes
     -----
@@ -570,6 +589,10 @@ class RunGroupFrozenTable(ui.card):
             validate_grouping_function(grouping_function)
         validate_rows(stored_rows, run_idkey, allow_empty=_allow_empty)
         validate_show_runview(show_runview)
+        # While the run view is hidden the columns are resolved without error records, which wait until it is shown.
+        runview_resolved = resolve_runview_columns(
+            stored_rows, runview_columns, group_column, run_idkey, log=show_runview
+        )
         # The function receives the caller's rows and is called once per row. The keys are stored and reused by the UI.
         keys = compute_group_keys(stored_rows, grouping_function)
         groups, group_keys = build_groups(keys)
@@ -581,7 +604,9 @@ class RunGroupFrozenTable(ui.card):
         self._rows: Tuple[RowDict, ...] = stored_rows
         self._groups = groups
         self._group_keys = group_keys
-        self._runview_columns = resolve_runview_columns(stored_rows, runview_columns, group_column, run_idkey)
+        self._runview_columns = runview_resolved
+        self._runview_requested = None if runview_columns is None else list(runview_columns)
+        self._runview_log_pending = not show_runview
         self._selected_group_indexes: Tuple[int, ...] = ()
         self._show_runview = show_runview
         self._splitter_position: float = _SPLITTER_POSITION
@@ -649,9 +674,11 @@ class RunGroupFrozenTable(ui.card):
         # Fill the available width and lay the table out in a column so it grows
         # to whatever height the caller gives the widget (e.g. via
         # ``.style("height: 400px")``); AG Grid needs a concrete height to fill.
+        # The card has a definite default height, because the grids take a percentage of it and
+        # collapse when the card has only a minimum height. The caller's height replaces it.
         # The minimum height is set on the card rather than the grid, so the
         # grid never extends past the card's border.
-        self.classes("w-full column").style("min-height: 300px")
+        self.classes("w-full column").style("height: 300px; min-height: 300px")
         grid_rows = build_group_rows(
             self._rows, self._groups, self._group_keys, self._group_column, summary_columns=self._summary_columns
         )
@@ -680,7 +707,8 @@ class RunGroupFrozenTable(ui.card):
     async def _on_group_selection(self) -> None:
         """Show the runs of the selected groups in the run view."""
         self._selected_group_indexes = await self.selected_group_indexes()
-        self._refresh_runview()
+        if self._show_runview:
+            self._refresh_runview()
 
     def _refresh_runview(self) -> None:
         """Replace the rows of the run view with the runs of the selected groups."""
@@ -761,16 +789,22 @@ class RunGroupFrozenTable(ui.card):
         runs of the current selection. The attribute then holds the columns that are shown, so it can differ from the
         value assigned: a column with a value that cannot be shown is left out and logged once, a name equal to
         ``run_idkey`` is dropped, and ``group_column`` is moved or added first. The widget does not check the type of
-        the value. A repeated name raises ``ValueError`` and changes nothing.
+        the value. A repeated name raises ``ValueError``, with no error record and no change. While the run view is
+        hidden, the error records wait until it is shown, and are written then.
         """
         return self._runview_columns
 
     @runview_columns.setter
     def runview_columns(self, value: Optional[List[str]]) -> None:
-        columns = resolve_runview_columns(self._rows, value, self._group_column, self._run_idkey)
+        columns = resolve_runview_columns(
+            self._rows, value, self._group_column, self._run_idkey, log=self._show_runview
+        )
         self._runview.set_columns(runview_column_names(columns, self._run_idkey))
         self._runview_columns = columns
-        self._refresh_runview()
+        self._runview_requested = None if value is None else list(value)
+        self._runview_log_pending = not self._show_runview
+        if self._show_runview:
+            self._refresh_runview()
 
     def _apply_runview_visibility(self) -> None:
         """Hide the run view and its separator, or show them at the position that the user dragged to."""
@@ -778,6 +812,13 @@ class RunGroupFrozenTable(ui.card):
             self._splitter.props["limits"] = _SPLITTER_LIMITS
             self._splitter.props(remove="disable separator-class")
             self._splitter.value = self._splitter_position
+            if self._runview_log_pending:
+                self._runview_log_pending = False
+                self._runview_columns = resolve_runview_columns(
+                    self._rows, self._runview_requested, self._group_column, self._run_idkey
+                )
+            self._runview.set_columns(runview_column_names(self._runview_columns, self._run_idkey))
+            self._refresh_runview()
             self._runview.set_visibility(True)
         else:
             self._splitter_position = self._splitter.value
@@ -815,7 +856,8 @@ class RunGroupFrozenTable(ui.card):
         """
         await self._table.clear_selection()
         self._selected_group_indexes = ()
-        self._refresh_runview()
+        if self._show_runview:
+            self._refresh_runview()
 
     async def selected_group_indexes(self) -> Tuple[int, ...]:
         """Return the indexes into :attr:`groups` of the selected rows.

@@ -263,14 +263,22 @@ def test_runview_columns_may_be_empty_and_rows_may_be_empty() -> None:
     assert resolve_runview_columns([], ["Run"], "Title", "ID") == ("Title", "Run")
 
 
-def test_runview_columns_keep_group_index_a_missing_key_and_repeated_names() -> None:
-    assert resolve_runview_columns(ROWS, ["_group_index", "Absent", "Run", "Run"], "Title", "ID") == (
+def test_runview_columns_keep_group_index_and_a_missing_key() -> None:
+    assert resolve_runview_columns(ROWS, ["_group_index", "Absent", "Run"], "Title", "ID") == (
         "Title",
         "_group_index",
         "Absent",
         "Run",
-        "Run",
     )
+
+
+@pytest.mark.parametrize("name", ["Run", "Bad"])
+def test_a_repeated_runview_column_raises_before_anything_is_logged(name, caplog) -> None:
+    rows = [{"ID": 1, "Title": "A", "Run": "r1", "Bad": [1]}]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        with pytest.raises(ValueError, match="repeat"):
+            resolve_runview_columns(rows, ["Bad", name, name], "Title", "ID")
+    assert caplog.records == []
 
 
 @pytest.mark.parametrize("value", [[1, 2], {"a": 1}, object()])
@@ -281,7 +289,7 @@ def test_a_runview_column_with_an_unshowable_value_is_left_out_and_logged_once(v
         {"ID": 3, "Title": "A", "Bad": value},
     ]
     with caplog.at_level("ERROR", logger="PYONCATNG"):
-        columns = resolve_runview_columns(rows, ["Bad", "Bad", "Title"], "Title", "ID")
+        columns = resolve_runview_columns(rows, ["Bad", "Title"], "Title", "ID")
     assert columns == ("Title",)
     assert [record.getMessage() for record in caplog.records] == [
         f"Run view column 'Bad': run 2 holds a value of type {type(value).__name__} that cannot be shown; "
@@ -1355,3 +1363,63 @@ async def test_group_column_equal_to_run_idkey_is_shown_once(user: User, monkeyp
     assert _runview_fields(widget) == ["ID", "Title", "Run"]
     await _select(monkeypatch, widget, [0])
     assert widget._runview.options["rowData"] == [{"ID": 124, "Title": "A", "Run": "r124"}]
+
+
+async def test_repeated_runview_columns_at_construction_leave_nothing_on_the_page(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        before = len(user.client.elements)
+        with pytest.raises(ValueError, match="repeat"):
+            RunGroupFrozenTable(
+                rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", runview_columns=["Run", "Run"]
+            )
+        assert len(user.client.elements) == before
+
+
+_UNSHOWABLE_ROWS = [{"ID": 1, "Title": "A", "Bad": [1], "Good": "x"}, {"ID": 2, "Title": "A", "Bad": "y", "Good": "z"}]
+
+
+async def test_a_hidden_run_view_logs_nothing_until_it_is_shown(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=_UNSHOWABLE_ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+    assert widget.runview_columns == ("Title", "Good")
+    assert logged_errors.records == []
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+    assert "Run view column 'Bad'" in logged_errors.records[0].getMessage()
+    assert _runview_fields(widget) == ["ID", "Title", "Good"]
+    widget.show_runview = False
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+
+
+async def test_runview_columns_assigned_while_hidden_are_logged_when_shown(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=_UNSHOWABLE_ROWS,
+            grouping_function=by_pv("Title"),
+            group_column="Title",
+            show_runview=False,
+            runview_columns=["Good"],
+        )
+    widget.runview_columns = ["Bad", "Good"]
+    assert logged_errors.records == []
+    assert widget.runview_columns == ("Title", "Good")
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+
+
+async def test_a_hidden_run_view_is_not_updated_by_the_selection_and_is_when_shown(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+    await _select(monkeypatch, widget, [0])
+    assert widget._runview.options["rowData"] == []
+    widget.show_runview = True
+    assert _runview_ids(widget) != []
