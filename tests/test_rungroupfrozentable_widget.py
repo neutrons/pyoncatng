@@ -12,6 +12,7 @@ Two layers (mirroring ``test_runtable_widget.py``):
   inside the page's client context (``with user:``).
 """
 
+import asyncio
 import copy
 from types import MappingProxyType
 
@@ -1057,3 +1058,125 @@ async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors)
     assert widget.group_keys == (None, "a")
     (record,) = _records_of_the_grouping_function(logged_errors)
     assert "by_pv('v')" in record.getMessage()
+
+
+# -- widget tests: run view content -------------------------------------------
+
+
+async def _select(monkeypatch, widget: RunGroupFrozenTable, group_indexes: list) -> None:
+    """Simulate the user selecting groups: the group grid holds them and the widget reacts."""
+    _stub_selection(monkeypatch, widget, [{GROUP_INDEX_KEY: index} for index in group_indexes])
+    await widget._on_group_selection()
+
+
+def _runview_ids(widget: RunGroupFrozenTable) -> list:
+    return [row["ID"] for row in widget._runview.options["rowData"]]
+
+
+async def test_run_view_is_empty_without_a_selection(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    assert _widget(user)._runview.options["rowData"] == []
+
+
+async def test_run_view_shows_the_runs_of_one_group(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    assert _runview_ids(widget) == [124, 129, 123]
+    await _select(monkeypatch, widget, [1])
+    assert _runview_ids(widget) == [125]
+
+
+async def test_run_view_shows_the_runs_of_two_groups(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0, 1])
+    assert sorted(_runview_ids(widget)) == [123, 124, 125, 129]
+
+
+async def test_deselecting_or_clearing_the_selection_empties_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    await _select(monkeypatch, widget, [])
+    assert widget._runview.options["rowData"] == []
+
+    await _select(monkeypatch, widget, [0, 1])
+    calls = []
+
+    async def fake_run_grid_method(name: str):
+        calls.append(name)
+
+    monkeypatch.setattr(widget._table, "run_grid_method", fake_run_grid_method)
+    await widget.clear_selection()
+    assert calls == ["deselectAll"]
+    assert widget._runview.options["rowData"] == []
+
+
+async def test_run_view_shows_a_str_run_id_as_int_and_sorts_by_number(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0, 1])
+    ids = _runview_ids(widget)
+    assert 125 in ids and all(type(run_id) is int for run_id in ids)
+    assert widget._runview.options["columnDefs"][0][":comparator"] == NUMBER_COMPARATOR
+    assert widget._runview.options["columnDefs"][0]["sort"] == "desc"
+
+
+async def test_each_run_shows_the_key_of_its_group(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [
+        {"ID": 1, "Title": "kept?", "g": "a"},
+        {"ID": 2, "Title": "kept?", "g": None},
+        {"ID": 3, "g": "b"},
+    ]
+    original = copy.deepcopy(rows)
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("g"), group_column="Title")
+    await _select(monkeypatch, widget, [0, 1, 2])
+    shown = {row["ID"]: row["Title"] for row in widget._runview.options["rowData"]}
+    assert shown == {1: "a", 2: None, 3: "b"}
+    assert rows == original
+
+
+async def test_a_selection_change_resets_the_sort_to_decreasing_run_id(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    widget._runview.options["columnDefs"][0].pop("sort")
+    await _select(monkeypatch, widget, [1])
+    assert widget._runview.options["columnDefs"][0]["sort"] == "desc"
+
+
+async def test_selection_accessors_ignore_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    assert await widget.selected_group_indexes() == (0,)
+    assert await widget.selected_groups() == ((0, 1, 3),)
+    assert await widget.selected_source_rows() == (widget.rows[0], widget.rows[1], widget.rows[3])
+
+
+async def test_the_group_grid_event_reaches_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    _stub_selection(monkeypatch, widget, [{GROUP_INDEX_KEY: 1}])
+    user.find(RunTable).trigger("selectionChanged")
+    for _ in range(50):
+        if widget._runview.options["rowData"]:
+            break
+        await asyncio.sleep(0.02)
+    assert _runview_ids(widget) == [125]
+    assert not [
+        listener for listener in widget._runview._event_listeners.values() if listener.type == "selectionChanged"
+    ]
+
+
+async def test_a_selection_change_logs_nothing(user: User, monkeypatch, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "Title": "A", "Meta": "x"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
+    rows[0]["Meta"] = [1, 2]  # not allowed by the documentation, but a selection change must not log
+    await _select(monkeypatch, widget, [0])
+    assert logged_errors.records == []
