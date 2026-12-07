@@ -21,6 +21,11 @@ The widget keeps the selection callbacks of the caller and registers them again 
 each new inner table. After every **Load** of an IPTS number it sends each
 callback a selection-changed event, because the new table has no selection. The
 selection accessors always read the current inner table.
+
+Each inner table shows the runs of the selected groups in a run view to the right of the group table. The run view
+shows the run ID, the group column, and the columns of ``processing_variables``, in order, before the first **Load**
+as well as after it. The ``show_runview`` argument chooses whether it is visible, and every inner table receives it.
+The position that the user dragged the splitter to is lost at the next **Load**, because the inner table is replaced.
 """
 
 import asyncio
@@ -48,6 +53,7 @@ from pyoncatng.widgets.rungroupfrozentable import (
     SummaryColumn,
     validate_group_column,
     validate_grouping_function,
+    validate_show_runview,
     validate_summary_columns,
 )
 
@@ -140,6 +146,9 @@ class IPTSRunGroupFrozenTable(ui.card):
         :func:`pyoncatng.value_of_first` to build columns. A function that
         raises does not stop the table: its cell is empty, and one error record per
         cell goes to the ``"PYONCATNG"`` logger, not to the message area.
+    show_runview : bool, optional
+        Whether the run view, to the right of the group table, is visible. Defaults to ``True``. Every inner table
+        receives it, so the choice persists across each **Load**.
     ipts_storage_key : str, optional
         Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
         with the same key share one number. Defaults to ``"ipts_last"``.
@@ -149,8 +158,8 @@ class IPTSRunGroupFrozenTable(ui.card):
     ValueError
         If ``processing_variables`` is malformed, contains the label ``"ID"``
         or a repeated label, ``grouping_function`` is not callable,
-        ``group_column`` is empty or a reserved name, or ``summary_columns`` is
-        invalid (``None`` is rejected).
+        ``group_column`` is empty or a reserved name, ``summary_columns`` is
+        invalid (``None`` is rejected), or ``show_runview`` is not a ``bool``.
 
     Notes
     -----
@@ -180,11 +189,13 @@ class IPTSRunGroupFrozenTable(ui.card):
         instrument: str = "USANS",
         processing_variables: Sequence[ProcessingVariable] = DEFAULT_PROCESSING_VARIABLES,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
+        show_runview: bool = True,
         ipts_storage_key: str = IPTSInput.DEFAULT_STORAGE_KEY,
     ) -> None:
         processing_variables = _validate_construction(
             processing_variables, grouping_function, group_column, summary_columns
         )
+        validate_show_runview(show_runview)
 
         super().__init__()
         self._agent = agent
@@ -195,6 +206,7 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._processing_variables = processing_variables
         self._summary_columns = validate_summary_columns(summary_columns, group_column, KEY_COLUMN)
         self._column_spec: List[Tuple[str, Optional[str]]] = [(KEY_COLUMN, None), *processing_variables]
+        self._show_runview = show_runview
         self._ipts_storage_key = ipts_storage_key
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []
@@ -251,6 +263,8 @@ class IPTSRunGroupFrozenTable(ui.card):
         registered on the new table and each receives a selection-changed event.
         """
         self._container.clear()
+        # The run view shows the fields that ``processing_variables`` selects, also when there are no rows.
+        runview_columns = [label for label, _ in self._processing_variables]
         with self._container:
             if rows:
                 self._table = RunGroupFrozenTable(
@@ -258,10 +272,15 @@ class IPTSRunGroupFrozenTable(ui.card):
                     grouping_function=self._grouping_function,
                     group_column=self._group_column,
                     summary_columns=self._summary_columns,
+                    show_runview=self._show_runview,
+                    runview_columns=runview_columns,
                 )
             else:
                 self._table = RunGroupFrozenTable.empty(
-                    group_column=self._group_column, summary_columns=self._summary_columns
+                    group_column=self._group_column,
+                    summary_columns=self._summary_columns,
+                    show_runview=self._show_runview,
+                    runview_columns=runview_columns,
                 )
             self._table.style("flex: 1 1 auto")
         for callback in self._callbacks:

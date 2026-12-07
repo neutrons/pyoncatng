@@ -965,3 +965,82 @@ async def test_loads_without_storage(user: User) -> None:
     assert _inner(user).groups == ((0, 1, 3), (2,))
     assert widget._message.text == ""
     assert widget._ipts_input.props.get("placeholder") is None
+
+
+# -- widget tests: run view ---------------------------------------------------
+
+
+def _runview_fields(table: RunGroupFrozenTable) -> list:
+    return [column["field"] for column in table._runview.options["columnDefs"]]
+
+
+@pytest.mark.parametrize("show_runview", [True, False])
+async def test_show_runview_reaches_every_inner_table(user: User, show_runview: bool) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user:
+        widget = IPTSRunGroupFrozenTable(
+            agent=_widget(user)._agent, grouping_function=BY_TITLE, group_column="Title", show_runview=show_runview
+        )
+    assert widget._table.show_runview is show_runview
+    await _load(widget)
+    assert widget._table.show_runview is show_runview
+    widget._agent.run_error = RuntimeError("no session")
+    await widget._on_load()
+    assert widget._table.show_runview is show_runview
+    widget._agent.run_error = None
+    await _load(widget, [])
+    assert widget._table.show_runview is show_runview
+
+
+async def test_run_view_shows_the_processing_variables(user: User, monkeypatch) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    assert _runview_fields(_inner(user)) == ["ID", "Title", "Start Time", "Total Counts"]
+    await _load(widget)
+    inner = _inner(user)
+    assert inner.runview_columns == ("Title", "Start Time", "Total Counts")
+    assert _runview_fields(inner) == ["ID", "Title", "Start Time", "Total Counts"]
+
+    _model_grid_selection(monkeypatch)
+    _select(user, [1])
+    for _ in range(50):
+        if inner._runview.options["rowData"]:
+            break
+        await asyncio.sleep(0.02)
+    assert [row["ID"] for row in inner._runview.options["rowData"]] == [129]
+
+
+async def test_the_group_column_need_not_be_a_label_of_the_run_view(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user:
+        widget = IPTSRunGroupFrozenTable(
+            agent=_widget(user)._agent,
+            grouping_function=BY_TITLE,
+            group_column="Sample",
+            processing_variables=[TITLE, START],
+        )
+    assert _runview_fields(widget._table) == ["ID", "Sample", "Title", "Start Time"]
+    await _load(widget)
+    assert _runview_fields(widget._table) == ["ID", "Sample", "Title", "Start Time"]
+
+
+@pytest.mark.parametrize("value", [1, None, "yes"])
+async def test_show_runview_rejects_a_value_that_is_not_a_bool(user: User, value) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user:
+        with pytest.raises(ValueError, match="show_runview must be a bool"):
+            IPTSRunGroupFrozenTable(
+                agent=_widget(user)._agent, grouping_function=BY_TITLE, group_column="Title", show_runview=value
+            )
+
+
+async def test_has_no_public_run_view_attributes(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    assert not hasattr(widget, "show_runview")
+    assert not hasattr(widget, "runview_columns")
+    with user:
+        with pytest.raises(TypeError):
+            IPTSRunGroupFrozenTable(
+                agent=widget._agent, grouping_function=BY_TITLE, group_column="Title", runview_columns=["Title"]
+            )

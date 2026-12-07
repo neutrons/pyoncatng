@@ -10,7 +10,7 @@ from nicegui.testing import User
 from pyoncatng.core.records import read_recording, recording_name
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.iptstable import IPTSTable
-from pyoncatng.widgets.rungroupfrozentable import RunGroupFrozenTable
+from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
 
 
@@ -53,7 +53,7 @@ async def test_iptstable_reports_an_experiment_without_a_recording(user: User) -
     assert _element(user, RunTable).options["rowData"] == []
 
 
-async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: User) -> None:
+async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: User, monkeypatch) -> None:
     await user.open("/iptsrungroupfrozentable-recorded")
     widget = _element(user, IPTSRunGroupFrozenTable)
     widget._ipts_input.value = "24703"
@@ -72,6 +72,16 @@ async def test_iptsrungroupfrozentable_groups_the_recorded_runs_by_title(user: U
     assert [row["Title"] for row in grid] == list(positions)
     assert all(isinstance(row[label], int) for row in grid for label in ("First", "Last", "Size"))
     assert sum(row["Size"] for row in grid) == len(expected)
+
+    # The run view shows the runs of the selected group, with the run ID as an int.
+    async def get_selected_rows():
+        return [{GROUP_INDEX_KEY: 0}]
+
+    monkeypatch.setattr(inner._table, "get_selected_rows", get_selected_rows)
+    await inner._on_group_selection()
+    shown = inner._runview.options["rowData"]
+    assert sorted(row["ID"] for row in shown) == sorted(expected[index][0] for index in inner.groups[0])
+    assert all(type(row["ID"]) is int and row["Title"] == inner.group_keys[0] for row in shown)
 
 
 async def test_iptsrungroupfrozentable_reports_an_experiment_without_a_recording(user: User) -> None:
