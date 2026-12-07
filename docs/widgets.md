@@ -366,12 +366,13 @@ button. The callbacks registered with `on_selection_change` run afterwards.
 ### Using the table
 
 ```{figure} media/iptsRunGroupFrozenTable.png
-:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, and a table of run groups with Title, First, Last, and Size columns on the left, with the first group selected, and a run view on the right listing that group's runs
+:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, and a table of run groups with Title, First, Last, and Size columns on the left, with two groups selected, and a run view on the right listing the five runs of those groups
 :width: 100%
 
 The IPTS grouped run table from the tutorial, showing the runs of IPTS-24703
-on SNS / USANS grouped by title. The selected group, `Align:0 stop rheometer`,
-holds eight runs; the run view to the right of the table lists them.
+on SNS / USANS grouped by title. The two selected groups, `Rheo align` and
+`Align:Rheo Empty Instrument`, hold two and three runs; the run view to the right
+of the table lists all five.
 ```
 
 The IPTS grouped run table loads the runs of one experiment and shows them
