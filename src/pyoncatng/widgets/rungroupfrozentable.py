@@ -63,6 +63,10 @@ _UNSHOWABLE_CELL_MESSAGE = (
     "Summary column %r, group %r: function %s returned %s, which cannot be shown; the cell is empty."
 )
 
+# Initial position of the splitter, as the percentage of the width given to the group table, and its limits.
+_SPLITTER_POSITION = 40
+_SPLITTER_LIMITS = (15, 85)
+
 # Message of the record that a run view column writes to the log when it is left out.
 _UNSHOWABLE_RUNVIEW_COLUMN_MESSAGE = (
     "Run view column %r: run %s holds a value of type %s that cannot be shown; the column is left out."
@@ -548,6 +552,8 @@ class RunGroupFrozenTable(ui.card):
         self._rows: Tuple[RowDict, ...] = stored_rows
         self._groups = groups
         self._group_keys = group_keys
+        self._runview_columns = resolve_runview_columns(stored_rows, None, group_column, run_idkey)
+        self._selected_group_indexes: Tuple[int, ...] = ()
         self._build_ui()
 
     @classmethod
@@ -608,15 +614,45 @@ class RunGroupFrozenTable(ui.card):
             self._rows, self._groups, self._group_keys, self._group_column, summary_columns=self._summary_columns
         )
         with self:
-            self._table = (
-                RunTable(
-                    columns=column_names(self._group_column, self._summary_columns),
-                    rows=grid_rows,
-                    key_column=self._group_column,
-                )
+            # The group table is on the left and the run view on the right; the user drags the separator to change
+            # their widths. Each grid takes the height of its panel.
+            self._splitter = (
+                ui.splitter(value=_SPLITTER_POSITION, limits=_SPLITTER_LIMITS)
                 .classes("w-full")
                 .style("flex: 1 1 auto; min-height: 0")
             )
+            with self._splitter.before:
+                self._table = RunTable(
+                    columns=column_names(self._group_column, self._summary_columns),
+                    rows=grid_rows,
+                    key_column=self._group_column,
+                ).style("height: 100%")
+            with self._splitter.after:
+                self._runview = RunTable(
+                    columns=runview_column_names(self._runview_columns, self._run_idkey),
+                    rows=[],
+                    key_column=self._run_idkey,
+                ).style("height: 100%")
+        self._table.on_selection_change(self._on_group_selection)
+
+    async def _on_group_selection(self) -> None:
+        """Show the runs of the selected groups in the run view."""
+        self._selected_group_indexes = await self.selected_group_indexes()
+        self._refresh_runview()
+
+    def _refresh_runview(self) -> None:
+        """Replace the rows of the run view with the runs of the selected groups."""
+        self._runview.set_rows(
+            build_runview_rows(
+                self._rows,
+                self._groups,
+                self._group_keys,
+                self._selected_group_indexes,
+                self._runview_columns,
+                self._group_column,
+                self._run_idkey,
+            )
+        )
 
     # -- read-only properties -----------------------------------------------
 
@@ -686,6 +722,8 @@ class RunGroupFrozenTable(ui.card):
         Nothing happens when no group is selected.
         """
         await self._table.clear_selection()
+        self._selected_group_indexes = ()
+        self._refresh_runview()
 
     async def selected_group_indexes(self) -> Tuple[int, ...]:
         """Return the indexes into :attr:`groups` of the selected rows.

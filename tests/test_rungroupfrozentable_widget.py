@@ -488,7 +488,7 @@ def _widget(user: User) -> RunGroupFrozenTable:
 
 
 def _table(user: User) -> RunTable:
-    return next(iter(user.find(RunTable).elements))
+    return _widget(user)._table
 
 
 def _stub_selection(monkeypatch, widget: RunGroupFrozenTable, selected: list) -> None:
@@ -512,7 +512,20 @@ async def test_contains_but_is_not_a_runtable(user: User) -> None:
     widget = _widget(user)
     assert not isinstance(widget, RunTable)
     assert isinstance(widget._table, RunTable)
-    assert widget._table.parent_slot.parent is widget
+    assert widget._table.parent_slot.parent is widget._splitter
+    assert widget._splitter.parent_slot.parent is widget
+
+
+async def test_run_view_is_a_runtable_to_the_right_of_the_group_table(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget._splitter.value == 40
+    assert tuple(widget._splitter.props["limits"]) == (15, 85)
+    assert widget._table.parent_slot.name == "before"
+    assert isinstance(widget._runview, RunTable)
+    assert widget._runview.parent_slot.name == "after"
+    assert [column["field"] for column in widget._runview.options["columnDefs"]] == ["ID", "Title"]
+    assert widget._runview.options["rowData"] == []
 
 
 async def test_does_not_expose_data_changing_methods(user: User) -> None:
@@ -580,6 +593,7 @@ async def test_locks_group_column_and_keeps_runtable_options(user: User) -> None
     assert opts["columnDefs"][3][":comparator"] == NUMBER_COMPARATOR
 
 
+@pytest.mark.usefixtures("logged_errors")
 async def test_rows_are_the_callers_dicts(user: User) -> None:
     await user.open("/rungroupfrozentable")
     rows = [{"ID": 1, "Title": "A", "tags": ["x"], "meta": {"k": 1}}, {"ID": 2, "Title": "B"}]
@@ -631,6 +645,7 @@ async def test_an_added_key_is_visible_through_every_accessor(user: User, monkey
     assert widget._table.options["rowData"] == row_data
 
 
+@pytest.mark.usefixtures("logged_errors")
 async def test_nested_values_are_shared_and_cells_are_not_recomputed(user: User) -> None:
     await user.open("/rungroupfrozentable")
     rows = [{"ID": 1, "Title": "A", "tags": ["x"]}, {"ID": 2, "Title": "B", "tags": []}]
@@ -1019,6 +1034,11 @@ def test_group_rows_survive_an_exception_whose_text_cannot_be_computed(caplog) -
     assert [record.getMessage() for record in caplog.records] == ["Summary column 'Bad', group 'A': UnprintableError"]
 
 
+def _records_of_the_grouping_function(caplog) -> list:
+    """Return the log records that are not about a column of the run view (it also leaves out unshowable columns)."""
+    return [record for record in caplog.records if not record.getMessage().startswith("Run view column")]
+
+
 async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(user: User, logged_errors) -> None:
     await user.open("/rungroupfrozentable-empty")
     rows = [{"ID": 1, "v": "a"}, {"ID": 2, "v": [1, 2]}, {"ID": 3, "v": "a"}]
@@ -1026,7 +1046,7 @@ async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(us
         widget = RunGroupFrozenTable(rows=rows, grouping_function=lambda row: row["v"], group_column="Value")
     assert widget.group_keys == ("a", None)
     assert widget.groups == ((0, 2), (1,))
-    assert len(logged_errors.records) == 1
+    assert len(_records_of_the_grouping_function(logged_errors)) == 1
 
 
 async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors) -> None:
@@ -1035,5 +1055,5 @@ async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors)
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
     assert widget.group_keys == (None, "a")
-    assert [record.name for record in logged_errors.records] == ["PYONCATNG"]
-    assert "by_pv('v')" in logged_errors.records[0].getMessage()
+    (record,) = _records_of_the_grouping_function(logged_errors)
+    assert "by_pv('v')" in record.getMessage()

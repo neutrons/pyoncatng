@@ -320,6 +320,16 @@ async def test_empty_input_sends_no_event(user: User) -> None:
     assert calls == ["event"]
 
 
+@pytest.fixture(autouse=True)
+def _answer_grid_selection(monkeypatch) -> None:
+    """Answer ``get_selected_rows``: the inner table reads the selection on every ``selectionChanged``."""
+
+    async def get_selected_rows(grid):
+        return getattr(grid, "fake_selection", [])
+
+    monkeypatch.setattr(RunTable, "get_selected_rows", get_selected_rows)
+
+
 def _model_grid_selection(monkeypatch) -> list:
     """Model the browser, where each grid keeps its own selection.
 
@@ -514,10 +524,11 @@ async def test_each_new_grid_listens_once_per_callback(user: User) -> None:
         grid = _inner(user)._table
         return [listener for listener in grid._event_listeners.values() if listener.type == "selectionChanged"]
 
-    assert len(listeners()) == 2
+    # One listener per callback, and the one of the inner table that updates its run view.
+    assert len(listeners()) == 3
     for _ in range(3):
         await _load(widget)
-        assert len(listeners()) == 2
+        assert len(listeners()) == 3
         calls.clear()
         user.find(RunTable).trigger("selectionChanged")
         assert calls == ["first", "second"]
