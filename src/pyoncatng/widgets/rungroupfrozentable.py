@@ -63,6 +63,11 @@ _UNSHOWABLE_CELL_MESSAGE = (
     "Summary column %r, group %r: function %s returned %s, which cannot be shown; the cell is empty."
 )
 
+# Message of the record that a run view column writes to the log when it is left out.
+_UNSHOWABLE_RUNVIEW_COLUMN_MESSAGE = (
+    "Run view column %r: run %s holds a value of type %s that cannot be shown; the column is left out."
+)
+
 logger = logging.getLogger("PYONCATNG")
 
 Group = Tuple[int, ...]
@@ -342,6 +347,104 @@ def column_names(group_column: str, summary_columns: Sequence[SummaryColumn] = D
         ``[group_column, *labels]``, where ``labels`` are those of ``summary_columns``, in order.
     """
     return [group_column, *(label for label, _ in summary_columns)]
+
+
+def resolve_runview_columns(
+    rows: Sequence[Row], requested: Optional[Sequence[str]], group_column: str, run_idkey: str
+) -> Tuple[str, ...]:
+    """Resolve the columns of the run view that follow the run ID.
+
+    Parameters
+    ----------
+    rows : Sequence[Mapping[str, Any]]
+        The run dictionaries, scanned for the values that cannot be shown.
+    requested : Sequence[str], optional
+        The columns that the caller asks for. ``None`` means every key of ``rows``, in order of first appearance.
+    group_column : str
+        Name of the column of the group key. It comes first, whether or not ``requested`` holds it, unless it equals
+        ``run_idkey``, which has no entry because the run ID is shown once.
+    run_idkey : str
+        Key holding the run ID. It is the locked first column of the run view, so it has no entry.
+
+    Returns
+    -------
+    tuple of str
+        The columns, starting with ``group_column``. A column with a value that is not showable according to
+        ``_is_showable`` in any row is left out, and one error record per such column goes to the ``"PYONCATNG"``
+        logger. A key that a row lacks reads as ``None``. A repeated name is kept, so that ``RunTable`` rejects it.
+    """
+    names = list(dict.fromkeys(key for row in rows for key in row)) if requested is None else list(requested)
+    resolved: List[str] = [] if group_column == run_idkey else [group_column]
+    left_out = set()
+    for name in names:
+        if name in (run_idkey, group_column) or name in left_out:
+            continue
+        unshowable = next((row for row in rows if not _is_showable(row.get(name))), None)
+        if unshowable is None:
+            resolved.append(name)
+        else:
+            left_out.add(name)
+            logger.error(
+                _UNSHOWABLE_RUNVIEW_COLUMN_MESSAGE,
+                name,
+                unshowable.get(run_idkey),
+                type(unshowable.get(name)).__name__,
+            )
+    return tuple(resolved)
+
+
+def runview_column_names(columns: Sequence[str], run_idkey: str) -> List[str]:
+    """Return the names of the columns of the run view: ``[run_idkey, *columns]``."""
+    return [run_idkey, *columns]
+
+
+def build_runview_rows(
+    rows: Sequence[Row],
+    groups: Sequence[Group],
+    group_keys: Sequence[Any],
+    group_indexes: Sequence[int],
+    columns: Sequence[str],
+    group_column: str,
+    run_idkey: str,
+) -> List[Dict[str, Any]]:
+    """Build one grid row per run of the selected groups.
+
+    Parameters
+    ----------
+    rows : Sequence[Mapping[str, Any]]
+        The run dictionaries that ``groups`` indexes into. They are not modified.
+    groups : Sequence[tuple of int]
+        Groups of indexes into ``rows``.
+    group_keys : Sequence
+        The key of each group, aligned with ``groups``.
+    group_indexes : Sequence[int]
+        The groups to show, in display order.
+    columns : Sequence[str]
+        The columns that follow the run ID, as returned by :func:`resolve_runview_columns`.
+    group_column : str
+        Name of the column that shows the key of the group of each run.
+    run_idkey : str
+        Key holding the run ID.
+
+    Returns
+    -------
+    list of dict
+        New dictionaries that hold the run ID as an ``int`` under ``run_idkey``, the key of the group of the run under
+        ``group_column`` (unless it equals ``run_idkey``), and ``row.get(name)`` for the other columns. A key of a row
+        named ``group_column`` is replaced by the group key in the new dictionary only.
+    """
+    grid_rows: List[Dict[str, Any]] = []
+    for group_index in group_indexes:
+        for row_index in groups[group_index]:
+            source = rows[row_index]
+            grid_row: Dict[str, Any] = {run_idkey: run_id(source, run_idkey)}
+            if group_column != run_idkey:
+                grid_row[group_column] = group_keys[group_index]
+            for name in columns:
+                if name != group_column:
+                    grid_row[name] = source.get(name)
+            grid_rows.append(grid_row)
+    return grid_rows
 
 
 # -- widget ------------------------------------------------------------------

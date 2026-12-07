@@ -320,3 +320,36 @@ async def test_runtable_clear_selection_deselects_all_rows(user: User, monkeypat
 async def test_runtable_bad_key_column_reports_error(user: User) -> None:
     await user.open("/runtable-badkey")
     await user.should_see("error:")
+
+
+async def test_runtable_set_columns_replaces_the_columns_and_keeps_the_rows(user: User) -> None:
+    await user.open("/runtable")
+    grid = next(iter(user.find(RunTable).elements))
+    rows = [dict(row) for row in grid.options["rowData"]]
+    grid.set_columns(["run_number", "run_title"])
+    assert [definition["field"] for definition in grid.options["columnDefs"]] == ["run_number", "run_title"]
+    assert grid.options["rowData"] == rows
+
+
+async def test_runtable_set_columns_keeps_the_key_column_first_and_sorted(user: User) -> None:
+    await user.open("/runtable")
+    grid = next(iter(user.find(RunTable).elements))
+    grid.set_columns(["run_title", "start_time", "run_number"])
+    first = grid.options["columnDefs"][0]
+    assert [definition["field"] for definition in grid.options["columnDefs"]] == [
+        "run_number",
+        "run_title",
+        "start_time",
+    ]
+    assert first["lockPosition"] == "left"
+    assert first["sort"] == "desc"
+
+
+@pytest.mark.parametrize("columns", [["run_title"], ["run_number", "run_title", "run_title"]])
+async def test_runtable_set_columns_rejects_a_missing_key_column_or_duplicates(user: User, columns: list) -> None:
+    await user.open("/runtable")
+    grid = next(iter(user.find(RunTable).elements))
+    before = [dict(definition) for definition in grid.options["columnDefs"]]
+    with pytest.raises(ValueError):
+        grid.set_columns(columns)
+    assert grid.options["columnDefs"] == before

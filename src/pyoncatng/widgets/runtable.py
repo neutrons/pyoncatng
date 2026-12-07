@@ -204,6 +204,23 @@ class RunTable(ui.aggrid):
         self.options["rowData"] = row_data
         self.update()
 
+    def set_columns(self, columns: Sequence[str]) -> None:
+        """Replace the columns and refresh the grid.
+
+        The rows are kept. The key column stays first, locked to the left, and sorted by decreasing value, and the
+        other columns follow in the order given. Each column is classified again, as numbers or as text, from the
+        rows. Properties that the caller added to the previous column definitions are not kept.
+
+        Raises
+        ------
+        ValueError
+            If ``columns`` lacks the key column or holds a name twice. The grid is not changed.
+        """
+        column_defs = self.build_column_defs(columns, self._key_column, rows=self.options["rowData"])
+        self._columns = list(columns)
+        self.options["columnDefs"] = column_defs
+        self.update()
+
     # -- selection ----------------------------------------------------------
 
     def on_selection_change(self, callback: Callable[..., Any]) -> "RunTable":

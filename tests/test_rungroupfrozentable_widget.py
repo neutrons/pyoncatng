@@ -24,9 +24,12 @@ from pyoncatng.widgets.rungroupfrozentable import (
     RunGroupFrozenTable,
     build_group_rows,
     build_groups,
+    build_runview_rows,
     column_names,
     compute_group_keys,
+    resolve_runview_columns,
     run_id,
+    runview_column_names,
     validate_group_column,
     validate_grouping_function,
     validate_rows,
@@ -227,6 +230,103 @@ def test_value_of_first_on_a_list_valued_key_is_none(caplog) -> None:
         (row,) = _group_rows(rows, summary_columns=columns)
     assert row["Meta"] is None
     assert len(caplog.records) == 1
+
+
+# -- unit tests: run view -----------------------------------------------------
+
+
+def _runview_rows(rows, group_indexes, columns, column: str = "Title", run_idkey: str = "ID"):
+    """Build the run view rows of ``group_indexes``, with ``rows`` grouped by the value of ``column``."""
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv(column)))
+    return build_runview_rows(rows, groups, group_keys, group_indexes, columns, column, run_idkey)
+
+
+def test_runview_columns_default_to_every_key_with_the_group_column_first() -> None:
+    assert resolve_runview_columns(ROWS, None, "Run", "ID") == ("Run", "Title")
+    assert resolve_runview_columns(ROWS, None, "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_drop_the_run_idkey_and_move_the_group_column_first() -> None:
+    assert resolve_runview_columns(ROWS, ["Run", "ID", "Title"], "Title", "ID") == ("Title", "Run")
+    assert resolve_runview_columns(ROWS, ["Run"], "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_of_a_group_column_equal_to_the_run_idkey_have_no_entry_for_it() -> None:
+    assert resolve_runview_columns(ROWS, None, "ID", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_may_be_empty_and_rows_may_be_empty() -> None:
+    assert resolve_runview_columns(ROWS, [], "Title", "ID") == ("Title",)
+    assert resolve_runview_columns([], None, "Title", "ID") == ("Title",)
+    assert resolve_runview_columns([], ["Run"], "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_keep_group_index_a_missing_key_and_repeated_names() -> None:
+    assert resolve_runview_columns(ROWS, ["_group_index", "Absent", "Run", "Run"], "Title", "ID") == (
+        "Title",
+        "_group_index",
+        "Absent",
+        "Run",
+        "Run",
+    )
+
+
+@pytest.mark.parametrize("value", [[1, 2], {"a": 1}, object()])
+def test_a_runview_column_with_an_unshowable_value_is_left_out_and_logged_once(value, caplog) -> None:
+    rows = [
+        {"ID": 1, "Title": "A", "Bad": 1},
+        {"ID": 2, "Title": "A", "Bad": value},
+        {"ID": 3, "Title": "A", "Bad": value},
+    ]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        columns = resolve_runview_columns(rows, ["Bad", "Bad", "Title"], "Title", "ID")
+    assert columns == ("Title",)
+    assert [record.getMessage() for record in caplog.records] == [
+        f"Run view column 'Bad': run 2 holds a value of type {type(value).__name__} that cannot be shown; "
+        "the column is left out."
+    ]
+
+
+def test_runview_column_names_start_with_the_run_idkey() -> None:
+    assert runview_column_names(("Title", "Run"), "ID") == ["ID", "Title", "Run"]
+
+
+def test_runview_rows_show_the_run_id_as_int_and_the_group_key_of_each_run() -> None:
+    rows = _runview_rows(ROWS, [0, 1], ("Title", "Run"))
+    assert rows == [
+        {"ID": 124, "Title": "A", "Run": "r124"},
+        {"ID": 129, "Title": "A", "Run": "r129"},
+        {"ID": 123, "Title": "A", "Run": "r123"},
+        {"ID": 125, "Title": "B", "Run": "r125"},
+    ]
+
+
+def test_runview_rows_follow_the_order_of_the_selected_groups() -> None:
+    assert [row["ID"] for row in _runview_rows(ROWS, [1, 0], ("Title",))] == [125, 124, 129, 123]
+
+
+def test_runview_rows_hold_a_none_key_and_replace_a_key_named_as_the_group_column() -> None:
+    rows = [{"ID": 1, "Title": "A", "Run": "x"}, {"ID": 2, "Title": None, "Run": "y"}]
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
+    result = build_runview_rows(rows, groups, group_keys, [0, 1], ("Run",), "Group", "ID")
+    assert result == [{"ID": 1, "Group": "A", "Run": "x"}, {"ID": 2, "Group": None, "Run": "y"}]
+    # A key of the row that has the name of the group column is replaced in the new dictionary only.
+    result = build_runview_rows(rows, groups, ("G1", "G2"), [0, 1], ("Title",), "Title", "ID")
+    assert [row["Title"] for row in result] == ["G1", "G2"]
+    assert rows[0]["Title"] == "A"
+
+
+def test_runview_rows_do_not_modify_the_caller_rows_and_hold_only_the_requested_columns() -> None:
+    before = copy.deepcopy(ROWS)
+    rows = _runview_rows(ROWS, [0], ("Title",))
+    assert ROWS == before
+    assert all(set(row) == {"ID", "Title"} for row in rows)
+
+
+def test_runview_rows_show_the_run_id_once_when_the_group_column_is_the_run_idkey() -> None:
+    groups, group_keys = build_groups(compute_group_keys(ROWS, by_pv("ID")))
+    result = build_runview_rows(ROWS, groups, group_keys, [0], ("Run",), "ID", "ID")
+    assert result == [{"ID": 124, "Run": "r124"}]
 
 
 # -- unit tests: validation ---------------------------------------------------
