@@ -38,11 +38,13 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
    each run's group in its second column.
 3. **Resize the tables** — drag the separator between the group table and the
    run view to change their widths.
-4. **Reorder columns** — drag a column header left or right. `Title` is locked
+4. **Resize the widget** — drag the corner at the bottom right of the widget to
+   change its width and height.
+5. **Reorder columns** — drag a column header left or right. `Title` is locked
    to the leftmost position.
-5. **Sort by a column** — click a column header to sort ascending, and click it
+6. **Sort by a column** — click a column header to sort ascending, and click it
    again for descending. The table opens sorted by `Title`, descending.
-6. **Cells are read-only** and **rows cannot be dragged**, as in `RunTable`.
+7. **Cells are read-only** and **rows cannot be dragged**, as in `RunTable`.
 
 ## Notes
 

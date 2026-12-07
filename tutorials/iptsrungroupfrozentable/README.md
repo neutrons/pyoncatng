@@ -48,10 +48,12 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
    view on the right lists the runs of the selected groups, with the columns of
    the processing variables. Drag the separator between the two tables to change
    their widths.
-6. **Reload** — click **Load** again, even for the same IPTS. The selection is
+6. **Resize the widget** — drag the corner at the bottom right of the widget,
+   which holds the IPTS field and the two tables, to change its width and height.
+7. **Reload** — click **Load** again, even for the same IPTS. The selection is
    cleared, and the caption and the run view are emptied. The separator returns
    to its initial position.
-7. **Errors show inline** — a non-existent IPTS number, or loading while
+8. **Errors show inline** — a non-existent IPTS number, or loading while
    disconnected, shows a message below the table and an empty table.
 
 ## Notes

@@ -10,7 +10,8 @@ the page generates sample run data locally so you can try the widget:
   individual rows, and **Shift + click** to select a contiguous range.
 * The run view on the right shows the runs of the selected groups, with the
   ``Title`` of each run's group. **Drag the separator** between the two tables to
-  change their widths.
+  change their widths, and **drag the corner** at the bottom right of the widget to
+  change its size.
 * The caption lists the selected group indexes.
 * **Click a header** to sort the groups ascending, and click it again for descending.
   The table opens sorted by ``Title``, descending.
@@ -62,7 +63,7 @@ def _sample_rows() -> list[dict]:
 @ui.page("/")
 def index() -> None:
     """The single tutorial page: the grouped table and the run view of the selected groups."""
-    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
+    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1600px"):
         ui.label("pyoncatng RunGroupFrozenTable demo").classes("text-h5")
         ui.markdown(
             "Runs sharing a **Title** are grouped into one row. **Click** a row to select "
@@ -71,7 +72,7 @@ def index() -> None:
         )
         groups = RunGroupFrozenTable(
             rows=_sample_rows(), grouping_function=by_pv("Title"), group_column="Title", show_runview=True
-        ).style("height: 380px")
+        ).style("height: 380px; resize: both; overflow: auto")
 
         selection_label = ui.label("No groups selected.").classes("text-caption")
 

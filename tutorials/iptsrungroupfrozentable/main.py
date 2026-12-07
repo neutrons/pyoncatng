@@ -11,7 +11,8 @@ tutorial, it fetches live data, so an ONCat sign-in is required:
 4. Select groups with a click, **Ctrl/Cmd + click**, **Shift + click**, or the
    **Space** key. The run view on the right shows the runs of the selected groups,
    and the caption lists the selected group indexes. Drag the separator between
-   the two tables to change their widths.
+   the two tables to change their widths, and drag the corner at the bottom right
+   of the widget to change its size.
 5. Every **Load** of an IPTS number, including a reload of the same IPTS, clears the
    selection.
 
@@ -39,7 +40,7 @@ _DEFAULT_STORAGE_SECRET = "pyoncatng-dev-secret-change-me"  # noqa: S105
 @ui.page("/")
 def index() -> None:
     """The single tutorial page: a login card, the grouped runs, and the run view of the selected groups."""
-    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
+    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1600px"):
         ui.label("pyoncatng IPTSRunGroupFrozenTable demo").classes("text-h5")
         ui.markdown(
             "Sign in, then enter your IPTS number and click **Load**. Runs "
@@ -51,7 +52,7 @@ def index() -> None:
         # it starts disconnected -- it becomes usable after the sign-in above.
         groups = IPTSRunGroupFrozenTable(
             agent=login.agent, grouping_function=by_pv("Title"), group_column="Title", show_runview=True
-        ).style("height: 460px")
+        ).style("height: 460px; resize: both; overflow: auto")
 
         selection_label = ui.label("No groups selected.").classes("text-caption")
 
