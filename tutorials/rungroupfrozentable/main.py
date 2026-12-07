@@ -19,8 +19,8 @@ the page generates sample run data locally so you can try the widget:
   which is locked to the leftmost position.
 
 The selection is read out via ``RunGroupFrozenTable.on_selection_change``
-(register a callback) and the async ``selected_group_indexes`` and
-``selected_source_rows`` accessors. The widget shows the runs of the selection itself, in its run view.
+(register a callback) and the async ``selected_group_indexes`` accessor.
+The widget shows the runs of the selection itself, in its run view.
 """
 
 import argparse

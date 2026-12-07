@@ -207,8 +207,9 @@ class RunTable(ui.aggrid):
     def set_columns(self, columns: Sequence[str]) -> None:
         """Replace the columns and refresh the grid.
 
-        The rows are kept. The key column stays first, locked to the left, and sorted by decreasing value, and the
-        other columns follow in the order given. Each column is classified again, as numbers or as text, from the
+        The rows are kept. The grid is rebuilt, so the selection and any sort chosen by the user are cleared. The key
+        column stays first, locked to the left, and sorted by decreasing value, and the other columns follow in the
+        order given. Each column is classified again, as numbers or as text, from the
         rows. Properties that the caller added to the previous column definitions are not kept.
 
         Raises

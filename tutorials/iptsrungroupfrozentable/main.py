@@ -17,8 +17,8 @@ tutorial, it fetches live data, so an ONCat sign-in is required:
    selection.
 
 The selection is read out via ``IPTSRunGroupFrozenTable.on_selection_change``
-(register a callback) and the async ``selected_group_indexes`` and
-``selected_source_rows`` accessors. The callback also runs after every **Load** of an IPTS number.
+(register a callback) and the async ``selected_group_indexes`` accessor.
+The callback also runs after every **Load** of an IPTS number.
 The widget shows the runs of the selection itself, in its run view.
 """
 
