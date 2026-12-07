@@ -12,6 +12,7 @@ Two layers (mirroring ``test_runtable_widget.py``):
   inside the page's client context (``with user:``).
 """
 
+import asyncio
 import copy
 from types import MappingProxyType
 
@@ -24,12 +25,16 @@ from pyoncatng.widgets.rungroupfrozentable import (
     RunGroupFrozenTable,
     build_group_rows,
     build_groups,
+    build_runview_rows,
     column_names,
     compute_group_keys,
+    resolve_runview_columns,
     run_id,
+    runview_column_names,
     validate_group_column,
     validate_grouping_function,
     validate_rows,
+    validate_show_runview,
     validate_summary_columns,
 )
 from pyoncatng.widgets.runtable import RunTable
@@ -229,6 +234,111 @@ def test_value_of_first_on_a_list_valued_key_is_none(caplog) -> None:
     assert len(caplog.records) == 1
 
 
+# -- unit tests: run view -----------------------------------------------------
+
+
+def _runview_rows(rows, group_indexes, columns, column: str = "Title", run_idkey: str = "ID"):
+    """Build the run view rows of ``group_indexes``, with ``rows`` grouped by the value of ``column``."""
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv(column)))
+    return build_runview_rows(rows, groups, group_keys, group_indexes, columns, column, run_idkey)
+
+
+def test_runview_columns_default_to_every_key_with_the_group_column_first() -> None:
+    assert resolve_runview_columns(ROWS, None, "Run", "ID") == ("Run", "Title")
+    assert resolve_runview_columns(ROWS, None, "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_drop_the_run_idkey_and_move_the_group_column_first() -> None:
+    assert resolve_runview_columns(ROWS, ["Run", "ID", "Title"], "Title", "ID") == ("Title", "Run")
+    assert resolve_runview_columns(ROWS, ["Run"], "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_of_a_group_column_equal_to_the_run_idkey_have_no_entry_for_it() -> None:
+    assert resolve_runview_columns(ROWS, None, "ID", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_may_be_empty_and_rows_may_be_empty() -> None:
+    assert resolve_runview_columns(ROWS, [], "Title", "ID") == ("Title",)
+    assert resolve_runview_columns([], None, "Title", "ID") == ("Title",)
+    assert resolve_runview_columns([], ["Run"], "Title", "ID") == ("Title", "Run")
+
+
+def test_runview_columns_keep_group_index_and_a_missing_key() -> None:
+    assert resolve_runview_columns(ROWS, ["_group_index", "Absent", "Run"], "Title", "ID") == (
+        "Title",
+        "_group_index",
+        "Absent",
+        "Run",
+    )
+
+
+@pytest.mark.parametrize("name", ["Run", "Bad"])
+def test_a_repeated_runview_column_raises_before_anything_is_logged(name, caplog) -> None:
+    rows = [{"ID": 1, "Title": "A", "Run": "r1", "Bad": [1]}]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        with pytest.raises(ValueError, match="repeat"):
+            resolve_runview_columns(rows, ["Bad", name, name], "Title", "ID")
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize("value", [[1, 2], {"a": 1}, object()])
+def test_a_runview_column_with_an_unshowable_value_is_left_out_and_logged_once(value, caplog) -> None:
+    rows = [
+        {"ID": 1, "Title": "A", "Bad": 1},
+        {"ID": 2, "Title": "A", "Bad": value},
+        {"ID": 3, "Title": "A", "Bad": value},
+    ]
+    with caplog.at_level("ERROR", logger="PYONCATNG"):
+        columns = resolve_runview_columns(rows, ["Bad", "Title"], "Title", "ID")
+    assert columns == ("Title",)
+    assert [record.getMessage() for record in caplog.records] == [
+        f"Run view column 'Bad': run 2 holds a value of type {type(value).__name__} that cannot be shown; "
+        "the column is left out."
+    ]
+
+
+def test_runview_column_names_start_with_the_run_idkey() -> None:
+    assert runview_column_names(("Title", "Run"), "ID") == ["ID", "Title", "Run"]
+
+
+def test_runview_rows_show_the_run_id_as_int_and_the_group_key_of_each_run() -> None:
+    rows = _runview_rows(ROWS, [0, 1], ("Title", "Run"))
+    assert rows == [
+        {"ID": 124, "Title": "A", "Run": "r124"},
+        {"ID": 129, "Title": "A", "Run": "r129"},
+        {"ID": 123, "Title": "A", "Run": "r123"},
+        {"ID": 125, "Title": "B", "Run": "r125"},
+    ]
+
+
+def test_runview_rows_follow_the_order_of_the_selected_groups() -> None:
+    assert [row["ID"] for row in _runview_rows(ROWS, [1, 0], ("Title",))] == [125, 124, 129, 123]
+
+
+def test_runview_rows_hold_a_none_key_and_replace_a_key_named_as_the_group_column() -> None:
+    rows = [{"ID": 1, "Title": "A", "Run": "x"}, {"ID": 2, "Title": None, "Run": "y"}]
+    groups, group_keys = build_groups(compute_group_keys(rows, by_pv("Title")))
+    result = build_runview_rows(rows, groups, group_keys, [0, 1], ("Run",), "Group", "ID")
+    assert result == [{"ID": 1, "Group": "A", "Run": "x"}, {"ID": 2, "Group": None, "Run": "y"}]
+    # A key of the row that has the name of the group column is replaced in the new dictionary only.
+    result = build_runview_rows(rows, groups, ("G1", "G2"), [0, 1], ("Title",), "Title", "ID")
+    assert [row["Title"] for row in result] == ["G1", "G2"]
+    assert rows[0]["Title"] == "A"
+
+
+def test_runview_rows_do_not_modify_the_caller_rows_and_hold_only_the_requested_columns() -> None:
+    before = copy.deepcopy(ROWS)
+    rows = _runview_rows(ROWS, [0], ("Title",))
+    assert ROWS == before
+    assert all(set(row) == {"ID", "Title"} for row in rows)
+
+
+def test_runview_rows_show_the_run_id_once_when_the_group_column_is_the_run_idkey() -> None:
+    groups, group_keys = build_groups(compute_group_keys(ROWS, by_pv("ID")))
+    result = build_runview_rows(ROWS, groups, group_keys, [0], ("Run",), "ID", "ID")
+    assert result == [{"ID": 124, "Run": "r124"}]
+
+
 # -- unit tests: validation ---------------------------------------------------
 
 
@@ -388,7 +498,7 @@ def _widget(user: User) -> RunGroupFrozenTable:
 
 
 def _table(user: User) -> RunTable:
-    return next(iter(user.find(RunTable).elements))
+    return _widget(user)._table
 
 
 def _stub_selection(monkeypatch, widget: RunGroupFrozenTable, selected: list) -> None:
@@ -412,7 +522,20 @@ async def test_contains_but_is_not_a_runtable(user: User) -> None:
     widget = _widget(user)
     assert not isinstance(widget, RunTable)
     assert isinstance(widget._table, RunTable)
-    assert widget._table.parent_slot.parent is widget
+    assert widget._table.parent_slot.parent is widget._splitter
+    assert widget._splitter.parent_slot.parent is widget
+
+
+async def test_run_view_is_a_runtable_to_the_right_of_the_group_table(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget._splitter.value == 40
+    assert tuple(widget._splitter.props["limits"]) == (15, 85)
+    assert widget._table.parent_slot.name == "before"
+    assert isinstance(widget._runview, RunTable)
+    assert widget._runview.parent_slot.name == "after"
+    assert [column["field"] for column in widget._runview.options["columnDefs"]] == ["ID", "Title"]
+    assert widget._runview.options["rowData"] == []
 
 
 async def test_does_not_expose_data_changing_methods(user: User) -> None:
@@ -480,6 +603,7 @@ async def test_locks_group_column_and_keeps_runtable_options(user: User) -> None
     assert opts["columnDefs"][3][":comparator"] == NUMBER_COMPARATOR
 
 
+@pytest.mark.usefixtures("logged_errors")
 async def test_rows_are_the_callers_dicts(user: User) -> None:
     await user.open("/rungroupfrozentable")
     rows = [{"ID": 1, "Title": "A", "tags": ["x"], "meta": {"k": 1}}, {"ID": 2, "Title": "B"}]
@@ -531,6 +655,7 @@ async def test_an_added_key_is_visible_through_every_accessor(user: User, monkey
     assert widget._table.options["rowData"] == row_data
 
 
+@pytest.mark.usefixtures("logged_errors")
 async def test_nested_values_are_shared_and_cells_are_not_recomputed(user: User) -> None:
     await user.open("/rungroupfrozentable")
     rows = [{"ID": 1, "Title": "A", "tags": ["x"]}, {"ID": 2, "Title": "B", "tags": []}]
@@ -919,6 +1044,11 @@ def test_group_rows_survive_an_exception_whose_text_cannot_be_computed(caplog) -
     assert [record.getMessage() for record in caplog.records] == ["Summary column 'Bad', group 'A': UnprintableError"]
 
 
+def _records_of_the_grouping_function(caplog) -> list:
+    """Return the log records that are not about a column of the run view (it also leaves out unshowable columns)."""
+    return [record for record in caplog.records if not record.getMessage().startswith("Run view column")]
+
+
 async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(user: User, logged_errors) -> None:
     await user.open("/rungroupfrozentable-empty")
     rows = [{"ID": 1, "v": "a"}, {"ID": 2, "v": [1, 2]}, {"ID": 3, "v": "a"}]
@@ -926,7 +1056,7 @@ async def test_a_function_that_returns_a_list_sends_the_run_to_the_none_group(us
         widget = RunGroupFrozenTable(rows=rows, grouping_function=lambda row: row["v"], group_column="Value")
     assert widget.group_keys == ("a", None)
     assert widget.groups == ((0, 2), (1,))
-    assert len(logged_errors.records) == 1
+    assert len(_records_of_the_grouping_function(logged_errors)) == 1
 
 
 async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors) -> None:
@@ -935,5 +1065,361 @@ async def test_by_pv_on_a_tuple_value_logs_one_record(user: User, logged_errors)
     with user:
         widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("v"), group_column="Value")
     assert widget.group_keys == (None, "a")
-    assert [record.name for record in logged_errors.records] == ["PYONCATNG"]
-    assert "by_pv('v')" in logged_errors.records[0].getMessage()
+    (record,) = _records_of_the_grouping_function(logged_errors)
+    assert "by_pv('v')" in record.getMessage()
+
+
+# -- widget tests: run view content -------------------------------------------
+
+
+async def _select(monkeypatch, widget: RunGroupFrozenTable, group_indexes: list) -> None:
+    """Simulate the user selecting groups: the group grid holds them and the widget reacts."""
+    _stub_selection(monkeypatch, widget, [{GROUP_INDEX_KEY: index} for index in group_indexes])
+    await widget._on_group_selection()
+
+
+def _runview_ids(widget: RunGroupFrozenTable) -> list:
+    return [row["ID"] for row in widget._runview.options["rowData"]]
+
+
+async def test_run_view_is_empty_without_a_selection(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    assert _widget(user)._runview.options["rowData"] == []
+
+
+async def test_run_view_shows_the_runs_of_one_group(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    assert _runview_ids(widget) == [124, 129, 123]
+    await _select(monkeypatch, widget, [1])
+    assert _runview_ids(widget) == [125]
+
+
+async def test_run_view_shows_the_runs_of_two_groups(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0, 1])
+    assert sorted(_runview_ids(widget)) == [123, 124, 125, 129]
+
+
+async def test_deselecting_or_clearing_the_selection_empties_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    await _select(monkeypatch, widget, [])
+    assert widget._runview.options["rowData"] == []
+
+    await _select(monkeypatch, widget, [0, 1])
+    calls = []
+
+    async def fake_run_grid_method(name: str):
+        calls.append(name)
+
+    monkeypatch.setattr(widget._table, "run_grid_method", fake_run_grid_method)
+    await widget.clear_selection()
+    assert calls == ["deselectAll"]
+    assert widget._runview.options["rowData"] == []
+
+
+async def test_run_view_shows_a_str_run_id_as_int_and_sorts_by_number(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0, 1])
+    ids = _runview_ids(widget)
+    assert 125 in ids and all(type(run_id) is int for run_id in ids)
+    assert widget._runview.options["columnDefs"][0][":comparator"] == NUMBER_COMPARATOR
+    assert widget._runview.options["columnDefs"][0]["sort"] == "desc"
+
+
+async def test_each_run_shows_the_key_of_its_group(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [
+        {"ID": 1, "Title": "kept?", "g": "a"},
+        {"ID": 2, "Title": "kept?", "g": None},
+        {"ID": 3, "g": "b"},
+    ]
+    original = copy.deepcopy(rows)
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("g"), group_column="Title")
+    await _select(monkeypatch, widget, [0, 1, 2])
+    shown = {row["ID"]: row["Title"] for row in widget._runview.options["rowData"]}
+    assert shown == {1: "a", 2: None, 3: "b"}
+    assert rows == original
+
+
+async def test_a_selection_change_resets_the_sort_to_decreasing_run_id(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    widget._runview.options["columnDefs"][0].pop("sort")
+    await _select(monkeypatch, widget, [1])
+    assert widget._runview.options["columnDefs"][0]["sort"] == "desc"
+
+
+async def test_selection_accessors_ignore_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    assert await widget.selected_group_indexes() == (0,)
+    assert await widget.selected_groups() == ((0, 1, 3),)
+    assert await widget.selected_source_rows() == (widget.rows[0], widget.rows[1], widget.rows[3])
+
+
+async def test_the_group_grid_event_reaches_the_run_view(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    _stub_selection(monkeypatch, widget, [{GROUP_INDEX_KEY: 1}])
+    user.find(RunTable).trigger("selectionChanged")
+    for _ in range(50):
+        if widget._runview.options["rowData"]:
+            break
+        await asyncio.sleep(0.02)
+    assert _runview_ids(widget) == [125]
+    assert not [
+        listener for listener in widget._runview._event_listeners.values() if listener.type == "selectionChanged"
+    ]
+
+
+async def test_a_selection_change_logs_nothing(user: User, monkeypatch, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "Title": "A", "Meta": "x"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
+    rows[0]["Meta"] = [1, 2]  # not allowed by the documentation, but a selection change must not log
+    await _select(monkeypatch, widget, [0])
+    assert logged_errors.records == []
+
+
+# -- widget tests: show_runview -----------------------------------------------
+
+
+def test_validate_show_runview_accepts_only_a_bool() -> None:
+    assert validate_show_runview(True) is True
+    assert validate_show_runview(False) is False
+    for value in (1, 0, None, "yes"):
+        with pytest.raises(ValueError):
+            validate_show_runview(value)
+
+
+async def test_show_runview_is_true_by_default(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget.show_runview is True
+    assert widget._runview.visible is True
+
+
+async def test_constructor_and_empty_accept_show_runview_false(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+        empty = RunGroupFrozenTable.empty(group_column="Title", show_runview=False)
+    for table in (widget, empty):
+        assert table.show_runview is False
+        assert table._runview.visible is False
+
+
+async def test_hiding_the_run_view_leaves_the_group_table_alone(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget.show_runview = False
+    assert widget._runview.visible is False
+    assert widget._splitter.value == 100
+    assert tuple(widget._splitter.props["limits"]) == (100, 100)
+    assert widget._splitter.props["separator-class"] == "hidden"
+    assert widget._splitter.props["disable"] is True
+
+
+async def test_showing_the_run_view_restores_the_dragged_position(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget._splitter.value = 55  # the browser sends the position that the user dragged to
+    widget.show_runview = False
+    widget.show_runview = True
+    assert widget._splitter.value == 55
+    assert tuple(widget._splitter.props["limits"]) == (15, 85)
+    assert "separator-class" not in widget._splitter.props
+    assert "disable" not in widget._splitter.props
+    assert widget._runview.visible is True
+
+
+async def test_showing_the_run_view_gives_the_current_selection(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget.show_runview = False
+    await _select(monkeypatch, widget, [1])
+    widget.show_runview = True
+    assert _runview_ids(widget) == [125]
+
+
+@pytest.mark.parametrize("value", [1, None, "yes"])
+async def test_show_runview_rejects_a_value_that_is_not_a_bool(user: User, value) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    with pytest.raises(ValueError):
+        widget.show_runview = value
+    assert widget.show_runview is True
+    with user:
+        with pytest.raises(ValueError):
+            RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=value)
+        with pytest.raises(ValueError):
+            RunGroupFrozenTable.empty(group_column="Title", show_runview=value)
+
+
+# -- widget tests: runview_columns --------------------------------------------
+
+
+def _runview_fields(widget: RunGroupFrozenTable) -> list:
+    return [column["field"] for column in widget._runview.options["columnDefs"]]
+
+
+async def test_run_view_shows_every_showable_key_by_default(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="Title")
+    assert widget.runview_columns == ("Title", "Run")
+    assert _runview_fields(widget) == ["ID", "Title", "Run"]
+
+
+async def test_runview_columns_select_and_order_the_columns(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Run", runview_columns=["Title", "ID", "Run"]
+        )
+    assert widget.runview_columns == ("Run", "Title")
+    assert _runview_fields(widget) == ["ID", "Run", "Title"]
+
+
+async def test_assigning_runview_columns_keeps_the_rows(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    group_defs = copy.deepcopy(widget._table.options["columnDefs"])
+    await _select(monkeypatch, widget, [1])
+    widget.runview_columns = ["Missing"]
+    assert widget.runview_columns == ("Title", "Missing")
+    assert widget._runview.options["rowData"] == [{"ID": 125, "Title": "B", "Missing": None}]
+    widget.runview_columns = None
+    assert widget.runview_columns == ("Title",)
+    assert widget._runview.options["rowData"] == [{"ID": 125, "Title": "B"}]
+    assert widget._table.options["columnDefs"] == group_defs
+
+
+async def test_runview_columns_may_be_empty(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", runview_columns=[]
+        )
+    assert widget.runview_columns == ("Title",)
+    assert _runview_fields(widget) == ["ID", "Title"]
+
+
+async def test_a_column_with_an_unshowable_value_is_left_out_and_logged_once(
+    user: User, monkeypatch, logged_errors
+) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    rows = [{"ID": 1, "Title": "A", "Bad": [1], "Good": "x"}, {"ID": 2, "Title": "A", "Bad": "y", "Good": "z"}]
+    with user:
+        widget = RunGroupFrozenTable(rows=rows, grouping_function=by_pv("Title"), group_column="Title")
+    assert widget.runview_columns == ("Title", "Good")
+    assert [record.getMessage() for record in logged_errors.records] == [
+        "Run view column 'Bad': run 1 holds a value of type list that cannot be shown; the column is left out."
+    ]
+    widget.runview_columns = ["Bad", "Good"]
+    assert widget.runview_columns == ("Title", "Good")
+    assert len(logged_errors.records) == 2
+    await _select(monkeypatch, widget, [0])
+    assert len(logged_errors.records) == 2
+
+
+async def test_repeated_runview_columns_raise_and_change_nothing(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    await _select(monkeypatch, widget, [0])
+    before = (widget.runview_columns, _runview_fields(widget), copy.deepcopy(widget._runview.options["rowData"]))
+    with pytest.raises(ValueError):
+        widget.runview_columns = ["Missing", "Missing"]
+    assert (widget.runview_columns, _runview_fields(widget), widget._runview.options["rowData"]) == before
+
+
+async def test_empty_accepts_runview_columns(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        with_columns = RunGroupFrozenTable.empty(group_column="Title", runview_columns=["Run"])
+        default = RunGroupFrozenTable.empty(group_column="Title")
+    assert _runview_fields(with_columns) == ["ID", "Title", "Run"]
+    assert with_columns._runview.options["rowData"] == []
+    assert _runview_fields(default) == ["ID", "Title"]
+
+
+async def test_group_column_equal_to_run_idkey_is_shown_once(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("ID"), group_column="ID")
+    assert widget.runview_columns == ("Title", "Run")
+    assert _runview_fields(widget) == ["ID", "Title", "Run"]
+    await _select(monkeypatch, widget, [0])
+    assert widget._runview.options["rowData"] == [{"ID": 124, "Title": "A", "Run": "r124"}]
+
+
+async def test_repeated_runview_columns_at_construction_leave_nothing_on_the_page(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        before = len(user.client.elements)
+        with pytest.raises(ValueError, match="repeat"):
+            RunGroupFrozenTable(
+                rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", runview_columns=["Run", "Run"]
+            )
+        assert len(user.client.elements) == before
+
+
+_UNSHOWABLE_ROWS = [{"ID": 1, "Title": "A", "Bad": [1], "Good": "x"}, {"ID": 2, "Title": "A", "Bad": "y", "Good": "z"}]
+
+
+async def test_a_hidden_run_view_logs_nothing_until_it_is_shown(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=_UNSHOWABLE_ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+    assert widget.runview_columns == ("Title", "Good")
+    assert logged_errors.records == []
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+    assert "Run view column 'Bad'" in logged_errors.records[0].getMessage()
+    assert _runview_fields(widget) == ["ID", "Title", "Good"]
+    widget.show_runview = False
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+
+
+async def test_runview_columns_assigned_while_hidden_are_logged_when_shown(user: User, logged_errors) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=_UNSHOWABLE_ROWS,
+            grouping_function=by_pv("Title"),
+            group_column="Title",
+            show_runview=False,
+            runview_columns=["Good"],
+        )
+    widget.runview_columns = ["Bad", "Good"]
+    assert logged_errors.records == []
+    assert widget.runview_columns == ("Title", "Good")
+    widget.show_runview = True
+    assert len(logged_errors.records) == 1
+
+
+async def test_a_hidden_run_view_is_not_updated_by_the_selection_and_is_when_shown(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+    await _select(monkeypatch, widget, [0])
+    assert widget._runview.options["rowData"] == []
+    widget.show_runview = True
+    assert _runview_ids(widget) != []

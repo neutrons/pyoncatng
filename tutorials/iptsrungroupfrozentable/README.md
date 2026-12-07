@@ -5,7 +5,7 @@ widget: an IPTS input and a **Load** button over a read-only table that shows
 **one row per group** of runs. Enter an IPTS number and the widget fetches that
 experiment's runs from ONCat (for SNS / USANS), groups the runs that share a
 `Title`, and shows the group's `Title`, `First` and `Last` run IDs, and `Size`.
-Below the table, the page lists the runs of the selected groups.
+To the right of the table, a **run view** lists the runs of the selected groups.
 
 Unlike the RunGroupFrozenTable tutorial, this one fetches **live data**, so an
 ONCat sign-in is required.
@@ -44,11 +44,16 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
 4. **Select groups** — click a row to select it, **Ctrl/Cmd + click** to toggle
    individual rows, **Shift + click** to select a contiguous range, and press
    **Space** to toggle the focused row.
-5. **See the source runs** — the caption lists the selected group indexes, and
-   the bottom table lists the runs of the selected groups.
-6. **Reload** — click **Load** again, even for the same IPTS. The selection is
-   cleared, and the caption and the bottom table are emptied.
-7. **Errors show inline** — a non-existent IPTS number, or loading while
+5. **See the runs** — the caption lists the selected group indexes, and the run
+   view on the right lists the runs of the selected groups, with the columns of
+   the processing variables. Drag the separator between the two tables to change
+   their widths.
+6. **Resize the widget** — drag the corner at the bottom right of the widget,
+   which holds the IPTS field and the two tables, to change its width and height.
+7. **Reload** — click **Load** again, even for the same IPTS. The selection is
+   cleared, and the caption and the run view are emptied. The separator returns
+   to its initial position.
+8. **Errors show inline** — a non-existent IPTS number, or loading while
    disconnected, shows a message below the table and an empty table.
 
 ## Notes
@@ -61,8 +66,10 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
   name that matches no column, such as `by_pv("Subject")`, is reported by the
   first **Load** as a message below the table. See
   [Grouping Runs](../../docs/grouping.rst) for other ways to group.
+- The page creates the widget with `show_runview=True`, which is the default.
+  Pass `show_runview=False` to show only the group table.
 - The page reads the selection through `on_selection_change` and the async
-  `selected_group_indexes` and `selected_source_rows` accessors. The callback
+  `selected_group_indexes` accessor. The callback
   also runs after every **Load** of an IPTS number, when the selection is cleared.
 - Group and row indexes are valid only until the next **Load**, because new
   runs move existing rows and groups.

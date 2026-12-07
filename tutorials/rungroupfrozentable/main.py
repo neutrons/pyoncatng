@@ -4,20 +4,23 @@ Run it with ``pixi run tutorial-rungroupfrozentable`` or
 ``python tutorials/rungroupfrozentable/main.py``. No ONCat sign-in is needed --
 the page generates sample run data locally so you can try the widget:
 
-* The top table shows **one row per group** of runs sharing a ``Title``, with
+* The table on the left shows **one row per group** of runs sharing a ``Title``, with
   the group's smallest (``First``) and largest (``Last``) run ID and its ``Size``.
 * **Select groups** -- click a row to select it, **Ctrl/Cmd + click** to toggle
   individual rows, and **Shift + click** to select a contiguous range.
-* The caption lists the selected group indexes, and the bottom table shows the
-  source runs of the selected groups.
+* The run view on the right shows the runs of the selected groups, with the
+  ``Title`` of each run's group. **Drag the separator** between the two tables to
+  change their widths, and **drag the corner** at the bottom right of the widget to
+  change its size.
+* The caption lists the selected group indexes.
 * **Click a header** to sort the groups ascending, and click it again for descending.
   The table opens sorted by ``Title``, descending.
 * **Drag a column header** left/right to reorder columns, except ``Title``,
   which is locked to the leftmost position.
 
 The selection is read out via ``RunGroupFrozenTable.on_selection_change``
-(register a callback) and the async ``selected_group_indexes`` and
-``selected_source_rows`` accessors.
+(register a callback) and the async ``selected_group_indexes`` accessor.
+The widget shows the runs of the selection itself, in its run view.
 """
 
 import argparse
@@ -27,10 +30,6 @@ from nicegui import ui
 
 from pyoncatng import by_pv
 from pyoncatng.widgets.rungroupfrozentable import RunGroupFrozenTable
-from pyoncatng.widgets.runtable import RunTable
-
-# Columns of the source-run table below the grouped table. ID is the locked key.
-SOURCE_COLUMNS = ["ID", "Title", "Start Time", "Total Counts"]
 
 # Sample run titles, in acquisition order. Repeated titles form groups whose run
 # IDs are not consecutive, because other measurements were taken in between.
@@ -63,20 +62,19 @@ def _sample_rows() -> list[dict]:
 
 @ui.page("/")
 def index() -> None:
-    """The single tutorial page: the grouped table and the selected source runs."""
-    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
+    """The single tutorial page: the grouped table and the run view of the selected groups."""
+    with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1600px"):
         ui.label("pyoncatng RunGroupFrozenTable demo").classes("text-h5")
         ui.markdown(
             "Runs sharing a **Title** are grouped into one row. **Click** a row to select "
             "it, **Ctrl/Cmd + click** to toggle rows, and **Shift + click** to select a "
-            "range. The source runs of the selected groups appear in the table below."
+            "range. The runs of the selected groups appear in the run view on the right."
         )
-        groups = RunGroupFrozenTable(rows=_sample_rows(), grouping_function=by_pv("Title"), group_column="Title").style(
-            "height: 320px"
-        )
+        groups = RunGroupFrozenTable(
+            rows=_sample_rows(), grouping_function=by_pv("Title"), group_column="Title", show_runview=True
+        ).style("height: 380px; resize: both; overflow: auto")
 
         selection_label = ui.label("No groups selected.").classes("text-caption")
-        sources = RunTable(columns=SOURCE_COLUMNS, rows=[], key_column="ID").style("height: 300px")
 
         # Read the selection through the widget's public API: register a callback
         # with on_selection_change, then await the group accessors.
@@ -87,7 +85,6 @@ def index() -> None:
                 if indexes
                 else "No groups selected."
             )
-            sources.set_rows(await groups.selected_source_rows())
 
         groups.on_selection_change(_show_selection)
 
