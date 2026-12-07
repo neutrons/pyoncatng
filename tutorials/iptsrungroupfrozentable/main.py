@@ -6,17 +6,19 @@ tutorial, it fetches live data, so an ONCat sign-in is required:
 
 1. Click **Connect** on the login card and approve the sign-in in your browser.
 2. Type your IPTS number in the field and click **Load**.
-3. The top table shows **one row per group** of runs sharing a ``Title``, with
+3. The table on the left shows **one row per group** of runs sharing a ``Title``, with
    the group's smallest (``First``) and largest (``Last``) run ID and its ``Size``.
 4. Select groups with a click, **Ctrl/Cmd + click**, **Shift + click**, or the
-   **Space** key. The caption lists the selected group indexes, and the bottom
-   table shows the source runs of the selected groups.
+   **Space** key. The run view on the right shows the runs of the selected groups,
+   and the caption lists the selected group indexes. Drag the separator between
+   the two tables to change their widths.
 5. Every **Load** of an IPTS number, including a reload of the same IPTS, clears the
    selection.
 
 The selection is read out via ``IPTSRunGroupFrozenTable.on_selection_change``
 (register a callback) and the async ``selected_group_indexes`` and
 ``selected_source_rows`` accessors. The callback also runs after every **Load** of an IPTS number.
+The widget shows the runs of the selection itself, in its run view.
 """
 
 import argparse
@@ -28,10 +30,6 @@ from pyoncatng import by_pv
 from pyoncatng.configuration import Configuration, get_data
 from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable
 from pyoncatng.widgets.login import OncatLogin
-from pyoncatng.widgets.runtable import RunTable
-
-# Columns of the source-run table below the grouped table. ID is the locked key.
-SOURCE_COLUMNS = ["ID", "Title", "Start Time", "Total Counts"]
 
 # Dev-only secret so ``app.storage.user`` (per-browser token persistence) works
 # out of the box. For any real deployment pass your own via --storage-secret.
@@ -40,23 +38,22 @@ _DEFAULT_STORAGE_SECRET = "pyoncatng-dev-secret-change-me"  # noqa: S105
 
 @ui.page("/")
 def index() -> None:
-    """The single tutorial page: a login card, the grouped runs, and the selected source runs."""
+    """The single tutorial page: a login card, the grouped runs, and the run view of the selected groups."""
     with ui.column().classes("q-pa-md").style("width: 100%; max-width: 1000px"):
         ui.label("pyoncatng IPTSRunGroupFrozenTable demo").classes("text-h5")
         ui.markdown(
             "Sign in, then enter your IPTS number and click **Load**. Runs "
-            "sharing a **Title** are grouped into one row. The source runs of the selected "
-            "groups appear in the table below."
+            "sharing a **Title** are grouped into one row. The runs of the selected "
+            "groups appear in the run view on the right."
         )
         login = OncatLogin(client_id=get_data("login.oncat", "client_id"), orientation="row")
         # The agent is created once and reused; passing it now is fine even though
         # it starts disconnected -- it becomes usable after the sign-in above.
         groups = IPTSRunGroupFrozenTable(
-            agent=login.agent, grouping_function=by_pv("Title"), group_column="Title"
-        ).style("height: 400px")
+            agent=login.agent, grouping_function=by_pv("Title"), group_column="Title", show_runview=True
+        ).style("height: 460px")
 
         selection_label = ui.label("No groups selected.").classes("text-caption")
-        sources = RunTable(columns=SOURCE_COLUMNS, rows=[], key_column="ID").style("height: 300px")
 
         # Read the selection through the widget's public API: register a callback
         # with on_selection_change, then await the accessors. The callback also
@@ -68,7 +65,6 @@ def index() -> None:
                 if indexes
                 else "No groups selected."
             )
-            sources.set_rows(await groups.selected_source_rows())
 
         groups.on_selection_change(_show_selection)
 

@@ -191,11 +191,12 @@ methods, which delegate to the underlying table.
 ### Using the table
 
 ```{figure} media/runGroupFrozenTable.png
-:alt: RunGroupFrozenTable widget with Title, First, Last, and Size columns and the Sample A 25C group selected, above a table listing that group's four runs
+:alt: RunGroupFrozenTable widget with a table of groups with Title, First, Last, and Size columns on the left, with the Sample A 25C group selected, and a run view on the right listing that group's four runs
 :width: 100%
 
 The grouped run table from the tutorial, with runs grouped by title. The
-selected group, `Sample A 25C`, holds four runs; the table below it lists them.
+selected group, `Sample A 25C`, holds four runs; the run view to the right of
+the table lists them.
 ```
 
 The grouped run table summarizes a list of runs by showing **one row per group**
@@ -216,14 +217,41 @@ The application can replace these columns with
 Select groups to work with their runs: click a row to select it, `Ctrl`/`Cmd` +
 click to add or remove individual rows, and `Shift` + click to select a
 contiguous range. The application then uses the runs of the selected groups;
-the [RunGroupFrozenTable tutorial](tutorials.md), for example, lists them in a
-second table.
+the run view, described below, lists them.
 
 Click a column header to sort the groups as in the [run table](#run-table). The
 table opens sorted by the leftmost column, the group key, in descending order,
 with blank keys last. Columns other than the leftmost one can be reordered by
 dragging their headers. The table's contents are fixed: cells cannot be edited,
 and rows cannot be dragged.
+
+### Run View
+
+To the right of the groups, the run view lists the runs of the selected groups. It
+is empty while no group is selected, and it follows every change of the selection.
+Its first column is the run number, locked to the left, and its second column is
+the group key of each run, so that you can tell which group a run belongs to, even
+when you select several groups. The other columns are the values of the runs. Click
+a header to sort the runs, which the run view otherwise shows by decreasing run
+number; the next change of the selection restores that order. A row of the run view
+can be highlighted, but doing so changes nothing. Drag the separator between the
+two tables to change their widths.
+
+The application controls the run view when it creates the table:
+
+- `show_runview` is `True` by default. With `False`, only the groups are shown and
+  fill the width of the table. Set the attribute `show_runview` to hide or show the
+  run view later; showing it again restores the width that you dragged it to.
+- `runview_columns` is the list of the columns that follow the run number, in display
+  order. By default the run view shows every value of the runs. The column of the
+  group key always comes first, whether or not the list names it. A column with a
+  value that cannot be shown, such as a list, is left out, and one error message per
+  column goes to the `PYONCATNG` log. Reading `runview_columns` returns the columns
+  that are shown, and assigning a new list updates the run view.
+
+The run view reads the values of the runs when the selection changes, so a value that
+the application uses in a grouping or summary function, or that appears in a column
+of the run view, must not be changed after the table is created.
 
 ### Implementation Details
 
@@ -338,12 +366,12 @@ button. The callbacks registered with `on_selection_change` run afterwards.
 ### Using the table
 
 ```{figure} media/iptsRunGroupFrozenTable.png
-:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, and a table of run groups with Title, First, Last, and Size columns, with the first group selected, above a table listing that group's runs
+:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, and a table of run groups with Title, First, Last, and Size columns on the left, with the first group selected, and a run view on the right listing that group's runs
 :width: 100%
 
 The IPTS grouped run table from the tutorial, showing the runs of IPTS-24703
 on SNS / USANS grouped by title. The selected group, `Align:0 stop rheometer`,
-holds eight runs; the table below it lists them.
+holds eight runs; the run view to the right of the table lists them.
 ```
 
 The IPTS grouped run table loads the runs of one experiment and shows them
@@ -362,6 +390,13 @@ group key in the leftmost column, then `First`, `Last`, and `Size`. Select
 groups by clicking a row, `Ctrl`/`Cmd` + click to add or remove individual rows,
 `Shift` + click to select a contiguous range, or `Space` to add or remove the row
 that has the keyboard focus. Move the focus with the arrow keys.
+
+The runs of the selected groups appear in the run view to the right of the groups, as in
+the [grouped run table](#run-view). Its columns are the run number, the group key, and the
+variables that the application asks for, in their order, and they are shown before the
+first **Load** as well. Pass `show_runview=False` when you create the widget to show
+only the groups. Every **Load** returns the separator between the tables to its
+initial position.
 
 Every **Load** of an IPTS number replaces the table and clears the selection and
 any sort that you chose, including a reload of the same IPTS. The application
