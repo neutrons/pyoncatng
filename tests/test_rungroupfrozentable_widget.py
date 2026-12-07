@@ -34,6 +34,7 @@ from pyoncatng.widgets.rungroupfrozentable import (
     validate_group_column,
     validate_grouping_function,
     validate_rows,
+    validate_show_runview,
     validate_summary_columns,
 )
 from pyoncatng.widgets.runtable import RunTable
@@ -1180,3 +1181,80 @@ async def test_a_selection_change_logs_nothing(user: User, monkeypatch, logged_e
     rows[0]["Meta"] = [1, 2]  # not allowed by the documentation, but a selection change must not log
     await _select(monkeypatch, widget, [0])
     assert logged_errors.records == []
+
+
+# -- widget tests: show_runview -----------------------------------------------
+
+
+def test_validate_show_runview_accepts_only_a_bool() -> None:
+    assert validate_show_runview(True) is True
+    assert validate_show_runview(False) is False
+    for value in (1, 0, None, "yes"):
+        with pytest.raises(ValueError):
+            validate_show_runview(value)
+
+
+async def test_show_runview_is_true_by_default(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget.show_runview is True
+    assert widget._runview.visible is True
+
+
+async def test_constructor_and_empty_accept_show_runview_false(user: User) -> None:
+    await user.open("/rungroupfrozentable-empty")
+    with user:
+        widget = RunGroupFrozenTable(
+            rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=False
+        )
+        empty = RunGroupFrozenTable.empty(group_column="Title", show_runview=False)
+    for table in (widget, empty):
+        assert table.show_runview is False
+        assert table._runview.visible is False
+
+
+async def test_hiding_the_run_view_leaves_the_group_table_alone(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget.show_runview = False
+    assert widget._runview.visible is False
+    assert widget._splitter.value == 100
+    assert tuple(widget._splitter.props["limits"]) == (100, 100)
+    assert widget._splitter.props["separator-class"] == "hidden"
+    assert widget._splitter.props["disable"] is True
+
+
+async def test_showing_the_run_view_restores_the_dragged_position(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget._splitter.value = 55  # the browser sends the position that the user dragged to
+    widget.show_runview = False
+    widget.show_runview = True
+    assert widget._splitter.value == 55
+    assert tuple(widget._splitter.props["limits"]) == (15, 85)
+    assert "separator-class" not in widget._splitter.props
+    assert "disable" not in widget._splitter.props
+    assert widget._runview.visible is True
+
+
+async def test_showing_the_run_view_gives_the_current_selection(user: User, monkeypatch) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget.show_runview = False
+    await _select(monkeypatch, widget, [1])
+    widget.show_runview = True
+    assert _runview_ids(widget) == [125]
+
+
+@pytest.mark.parametrize("value", [1, None, "yes"])
+async def test_show_runview_rejects_a_value_that_is_not_a_bool(user: User, value) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    with pytest.raises(ValueError):
+        widget.show_runview = value
+    assert widget.show_runview is True
+    with user:
+        with pytest.raises(ValueError):
+            RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", show_runview=value)
+        with pytest.raises(ValueError):
+            RunGroupFrozenTable.empty(group_column="Title", show_runview=value)

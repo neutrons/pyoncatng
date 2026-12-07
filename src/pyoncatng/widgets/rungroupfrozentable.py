@@ -164,6 +164,19 @@ def validate_summary_columns(
     return tuple(validated)
 
 
+def validate_show_runview(show_runview: Any) -> bool:
+    """Check that ``show_runview`` is a ``bool`` and return it.
+
+    Raises
+    ------
+    ValueError
+        If ``show_runview`` is not a ``bool``.
+    """
+    if type(show_runview) is not bool:
+        raise ValueError(f"show_runview must be a bool, got {show_runview!r}.")
+    return show_runview
+
+
 def validate_grouping_function(grouping_function: Callable[[Row], Any]) -> None:
     """Check that ``grouping_function`` is callable.
 
@@ -494,6 +507,10 @@ class RunGroupFrozenTable(ui.card):
         table. A function that raises does not stop the table: its cell is empty, with no mark, and one error
         record per cell goes to the ``"PYONCATNG"`` logger. So does a result that is a non-text iterable or cannot
         be serialized to JSON.
+    show_runview : bool, optional
+        Whether the run view, to the right of the group table, is visible. Defaults to ``True``. The attribute
+        :attr:`show_runview` changes it at any time. While the run view is hidden the group table fills the card, and
+        showing it again restores the position that the user dragged the splitter to.
     _allow_empty : bool, optional
         Internal. Accepts empty ``rows``; only :meth:`empty` sets it. Defaults
         to false, so an empty ``rows`` passed by mistake is still reported.
@@ -503,7 +520,7 @@ class RunGroupFrozenTable(ui.card):
     ValueError
         If ``rows`` is empty, ``grouping_function`` is not callable or raises
         for a row, ``group_column`` is invalid, ``summary_columns`` is invalid
-        (``None`` is rejected), or a run ID is missing or not convertible to
+        (``None`` is rejected), ``show_runview`` is not a ``bool``, or a run ID is missing or not convertible to
         ``int``.
 
     Notes
@@ -533,6 +550,7 @@ class RunGroupFrozenTable(ui.card):
         group_column: str,
         run_idkey: str = DEFAULT_RUN_IDKEY,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
+        show_runview: bool = True,
         _allow_empty: bool = False,
     ) -> None:
         stored_rows = tuple(rows)
@@ -541,6 +559,7 @@ class RunGroupFrozenTable(ui.card):
         if grouping_function is not None or not _allow_empty:
             validate_grouping_function(grouping_function)
         validate_rows(stored_rows, run_idkey, allow_empty=_allow_empty)
+        validate_show_runview(show_runview)
         # The function receives the caller's rows and is called once per row. The keys are stored and reused by the UI.
         keys = compute_group_keys(stored_rows, grouping_function)
         groups, group_keys = build_groups(keys)
@@ -554,7 +573,11 @@ class RunGroupFrozenTable(ui.card):
         self._group_keys = group_keys
         self._runview_columns = resolve_runview_columns(stored_rows, None, group_column, run_idkey)
         self._selected_group_indexes: Tuple[int, ...] = ()
+        self._show_runview = show_runview
+        self._splitter_position: float = _SPLITTER_POSITION
         self._build_ui()
+        if not show_runview:
+            self._apply_runview_visibility()
 
     @classmethod
     def empty(
@@ -563,6 +586,7 @@ class RunGroupFrozenTable(ui.card):
         group_column: str,
         run_idkey: str = DEFAULT_RUN_IDKEY,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
+        show_runview: bool = True,
     ) -> "RunGroupFrozenTable":
         """Create a table that shows the column headers and no rows.
 
@@ -580,6 +604,8 @@ class RunGroupFrozenTable(ui.card):
         summary_columns : Sequence[tuple of (str, Callable)], optional
             Label and function of each column that follows the group column, as in the constructor. Only the labels
             are shown. Defaults to ``DEFAULT_SUMMARY_COLUMNS``.
+        show_runview : bool, optional
+            Whether the run view is visible, as in the constructor. Defaults to ``True``.
 
         Returns
         -------
@@ -590,7 +616,7 @@ class RunGroupFrozenTable(ui.card):
         Raises
         ------
         ValueError
-            If ``group_column`` or ``summary_columns`` is invalid.
+            If ``group_column`` or ``summary_columns`` is invalid, or ``show_runview`` is not a ``bool``.
         """
         # An empty table has no grouping, so it stores None; _allow_empty lets the constructor accept it.
         no_function = cast(Callable[[Row], Any], None)
@@ -600,6 +626,7 @@ class RunGroupFrozenTable(ui.card):
             group_column=group_column,
             run_idkey=run_idkey,
             summary_columns=summary_columns,
+            show_runview=show_runview,
             _allow_empty=True,
         )
 
@@ -693,6 +720,37 @@ class RunGroupFrozenTable(ui.card):
     def summary_columns(self) -> Tuple[SummaryColumn, ...]:
         """The ``(label, function)`` pairs of the columns that follow the group column."""
         return self._summary_columns
+
+    @property
+    def show_runview(self) -> bool:
+        """Whether the run view is visible. Setting it hides or shows the run view at any time.
+
+        Showing the run view gives the runs of the current selection and restores the position that the user dragged
+        the splitter to. A value that is not a ``bool`` raises ``ValueError``.
+        """
+        return self._show_runview
+
+    @show_runview.setter
+    def show_runview(self, value: bool) -> None:
+        value = validate_show_runview(value)
+        if value == self._show_runview:
+            return
+        self._show_runview = value
+        self._apply_runview_visibility()
+
+    def _apply_runview_visibility(self) -> None:
+        """Hide the run view and its separator, or show them at the position that the user dragged to."""
+        if self._show_runview:
+            self._splitter.props["limits"] = _SPLITTER_LIMITS
+            self._splitter.props(remove="disable separator-class")
+            self._splitter.value = self._splitter_position
+            self._runview.set_visibility(True)
+        else:
+            self._splitter_position = self._splitter.value
+            self._runview.set_visibility(False)
+            self._splitter.props["limits"] = (100, 100)
+            self._splitter.props("disable separator-class=hidden")
+            self._splitter.value = 100
 
     # -- selection ----------------------------------------------------------
 
