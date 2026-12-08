@@ -46,6 +46,8 @@ from pyoncatng.widgets.iptstable import (
     validate_processing_variables,
 )
 from pyoncatng.widgets.rungroupfrozentable import (
+    DEFAULT_GROUP_TITLE,
+    DEFAULT_RUN_TITLE,
     Group,
     Row,
     RowDict,
@@ -56,6 +58,7 @@ from pyoncatng.widgets.rungroupfrozentable import (
     validate_show_runview,
     validate_summary_columns,
 )
+from pyoncatng.widgets.titledruntable import validate_title
 
 # -- pure helpers (unit-testable without a UI context) -----------------------
 
@@ -149,12 +152,21 @@ class IPTSRunGroupFrozenTable(ui.card):
     show_runview : bool, optional
         Whether the run view, to the right of the group table, is visible. Defaults to ``True``. Every inner table
         receives it, so the choice persists across each **Load**.
+    group_title : str, optional
+        Title that the folder of the group table starts with, as in
+        :class:`~pyoncatng.widgets.rungroupfrozentable.RunGroupFrozenTable`. Defaults to ``"Group View"``.
+    run_title : str, optional
+        Title that the folder of the run view starts with. Defaults to ``"Run View"``. The user can edit both titles,
+        and every **Load** keeps the current titles. The properties :attr:`group_title` and :attr:`run_title` return
+        them.
     ipts_storage_key : str, optional
         Key under which the last loaded IPTS number is remembered in ``app.storage.user``. Widgets
         with the same key share one number. Defaults to ``"ipts_last"``.
 
     Raises
     ------
+    TypeError
+        If ``group_title`` or ``run_title`` is not a ``str``.
     ValueError
         If ``processing_variables`` is malformed, contains the label ``"ID"``
         or a repeated label, ``grouping_function`` is not callable,
@@ -190,12 +202,16 @@ class IPTSRunGroupFrozenTable(ui.card):
         processing_variables: Sequence[ProcessingVariable] = DEFAULT_PROCESSING_VARIABLES,
         summary_columns: Sequence[SummaryColumn] = DEFAULT_SUMMARY_COLUMNS,
         show_runview: bool = True,
+        group_title: str = DEFAULT_GROUP_TITLE,
+        run_title: str = DEFAULT_RUN_TITLE,
         ipts_storage_key: str = IPTSInput.DEFAULT_STORAGE_KEY,
     ) -> None:
         processing_variables = _validate_construction(
             processing_variables, grouping_function, group_column, summary_columns
         )
         validate_show_runview(show_runview)
+        group_title = validate_title(group_title)
+        run_title = validate_title(run_title)
 
         super().__init__()
         self._agent = agent
@@ -207,6 +223,10 @@ class IPTSRunGroupFrozenTable(ui.card):
         self._summary_columns = validate_summary_columns(summary_columns, group_column, KEY_COLUMN)
         self._column_spec: List[Tuple[str, Optional[str]]] = [(KEY_COLUMN, None), *processing_variables]
         self._show_runview = show_runview
+        # The titles of the folders. Every Load builds a new inner table, which starts with the current titles.
+        self._group_title = group_title
+        self._run_title = run_title
+        self._table: Optional[RunGroupFrozenTable] = None
         self._ipts_storage_key = ipts_storage_key
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []
@@ -262,6 +282,10 @@ class IPTSRunGroupFrozenTable(ui.card):
         :meth:`RunGroupFrozenTable.empty`. The stored selection callbacks are
         registered on the new table and each receives a selection-changed event.
         """
+        # A new table starts with the titles of the old one, so that an edit by the user survives the Load.
+        if self._table is not None:
+            self._group_title = self._table.group_title
+            self._run_title = self._table.run_title
         self._container.clear()
         # The run view shows the fields that ``processing_variables`` selects, also when there are no rows.
         runview_columns = [label for label, _ in self._processing_variables]
@@ -274,6 +298,8 @@ class IPTSRunGroupFrozenTable(ui.card):
                     summary_columns=self._summary_columns,
                     show_runview=self._show_runview,
                     runview_columns=runview_columns,
+                    group_title=self._group_title,
+                    run_title=self._run_title,
                 )
             else:
                 self._table = RunGroupFrozenTable.empty(
@@ -281,6 +307,8 @@ class IPTSRunGroupFrozenTable(ui.card):
                     summary_columns=self._summary_columns,
                     show_runview=self._show_runview,
                     runview_columns=runview_columns,
+                    group_title=self._group_title,
+                    run_title=self._run_title,
                 )
             self._table.style("flex: 1 1 auto")
         for callback in self._callbacks:
@@ -418,6 +446,16 @@ class IPTSRunGroupFrozenTable(ui.card):
     def group_column(self) -> str:
         """The name of the first column."""
         return self._group_column
+
+    @property
+    def group_title(self) -> str:
+        """The current title of the folder of the group table, including an edit by the user."""
+        return self._table.group_title
+
+    @property
+    def run_title(self) -> str:
+        """The current title of the folder of the run view, including an edit by the user."""
+        return self._table.run_title
 
     @property
     def summary_columns(self) -> Tuple[SummaryColumn, ...]:

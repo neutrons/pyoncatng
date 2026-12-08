@@ -39,6 +39,7 @@ from pyoncatng.widgets.rungroupfrozentable import (
 )
 from pyoncatng.widgets.runtable import RunTable
 from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
+from pyoncatng.widgets.titledruntable import TitledRunTable
 
 # Title "A" at indexes 0, 1, 3 (IDs out of order and non-consecutive); Title "B"
 # at index 2 with a str ID.
@@ -522,7 +523,9 @@ async def test_contains_but_is_not_a_runtable(user: User) -> None:
     widget = _widget(user)
     assert not isinstance(widget, RunTable)
     assert isinstance(widget._table, RunTable)
-    assert widget._table.parent_slot.parent is widget._splitter
+    assert isinstance(widget._group_view, TitledRunTable)
+    assert widget._group_view.table is widget._table
+    assert widget._group_view.parent_slot.parent is widget._splitter
     assert widget._splitter.parent_slot.parent is widget
 
 
@@ -531,9 +534,10 @@ async def test_run_view_is_a_runtable_to_the_right_of_the_group_table(user: User
     widget = _widget(user)
     assert widget._splitter.value == 40
     assert tuple(widget._splitter.props["limits"]) == (15, 85)
-    assert widget._table.parent_slot.name == "before"
+    assert widget._group_view.parent_slot.name == "before"
     assert isinstance(widget._runview, RunTable)
-    assert widget._runview.parent_slot.name == "after"
+    assert widget._run_view.table is widget._runview
+    assert widget._run_view.parent_slot.name == "after"
     assert [column["field"] for column in widget._runview.options["columnDefs"]] == ["ID", "Title"]
     assert widget._runview.options["rowData"] == []
 
@@ -1206,7 +1210,7 @@ async def test_show_runview_is_true_by_default(user: User) -> None:
     await user.open("/rungroupfrozentable")
     widget = _widget(user)
     assert widget.show_runview is True
-    assert widget._runview.visible is True
+    assert widget._run_view.visible is True
 
 
 async def test_constructor_and_empty_accept_show_runview_false(user: User) -> None:
@@ -1218,14 +1222,14 @@ async def test_constructor_and_empty_accept_show_runview_false(user: User) -> No
         empty = RunGroupFrozenTable.empty(group_column="Title", show_runview=False)
     for table in (widget, empty):
         assert table.show_runview is False
-        assert table._runview.visible is False
+        assert table._run_view.visible is False
 
 
 async def test_hiding_the_run_view_leaves_the_group_table_alone(user: User) -> None:
     await user.open("/rungroupfrozentable")
     widget = _widget(user)
     widget.show_runview = False
-    assert widget._runview.visible is False
+    assert widget._run_view.visible is False
     assert widget._splitter.value == 100
     assert tuple(widget._splitter.props["limits"]) == (100, 100)
     assert widget._splitter.props["separator-class"] == "hidden"
@@ -1242,7 +1246,7 @@ async def test_showing_the_run_view_restores_the_dragged_position(user: User) ->
     assert tuple(widget._splitter.props["limits"]) == (15, 85)
     assert "separator-class" not in widget._splitter.props
     assert "disable" not in widget._splitter.props
-    assert widget._runview.visible is True
+    assert widget._run_view.visible is True
 
 
 async def test_showing_the_run_view_gives_the_current_selection(user: User, monkeypatch) -> None:
@@ -1423,3 +1427,77 @@ async def test_a_hidden_run_view_is_not_updated_by_the_selection_and_is_when_sho
     assert widget._runview.options["rowData"] == []
     widget.show_runview = True
     assert _runview_ids(widget) != []
+
+
+# -- titles of the two folders --------------------------------------------------
+
+
+def _build(user: User, **kwargs) -> RunGroupFrozenTable:
+    """Build a widget in the client context of the current page."""
+    with user:
+        return RunGroupFrozenTable(rows=ROWS, grouping_function=by_pv("Title"), group_column="Title", **kwargs)
+
+
+async def test_the_folders_have_the_default_titles(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget.group_title == widget._group_view.title == "Group View"
+    assert widget.run_title == widget._run_view.title == "Run View"
+
+
+async def test_the_constructor_and_empty_take_the_titles_trimmed(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _build(user, group_title="  Samples ", run_title="Runs")
+    with user:
+        empty = RunGroupFrozenTable.empty(group_column="Title", group_title=" G", run_title="")
+    assert (widget.group_title, widget.run_title) == ("Samples", "Runs")
+    assert (empty.group_title, empty.run_title) == ("G", "")
+    with user:
+        default_empty = RunGroupFrozenTable.empty(group_column="Title")
+    assert (default_empty.group_title, default_empty.run_title) == ("Group View", "Run View")
+
+
+@pytest.mark.parametrize("name", ["group_title", "run_title"])
+@pytest.mark.parametrize("value", [3, None, b"x"])
+async def test_a_title_that_is_not_a_string_raises_type_error(user: User, name: str, value) -> None:
+    await user.open("/rungroupfrozentable")
+    with pytest.raises(TypeError):
+        _build(user, **{name: value})
+    with user, pytest.raises(TypeError):
+        RunGroupFrozenTable.empty(group_column="Title", **{name: value})
+
+
+async def test_the_title_properties_are_read_only_and_follow_the_folders(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    for name in ("group_title", "run_title"):
+        with pytest.raises(AttributeError):
+            setattr(widget, name, "x")
+    widget._group_view.title = "Edited group"
+    widget._run_view.title = "Edited runs"
+    assert widget.group_title == "Edited group"
+    assert widget.run_title == "Edited runs"
+
+
+async def test_hiding_the_run_view_hides_the_whole_run_folder_and_keeps_its_title(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    widget._run_view.title = "Edited runs"
+    widget.show_runview = False
+    assert widget._run_view.visible is False
+    assert widget._group_view.visible is True
+    # The folder is hidden, not the grid inside it.
+    assert widget._runview.visible is True
+    widget.show_runview = True
+    assert widget._run_view.visible is True
+    assert widget.run_title == "Edited runs"
+
+
+async def test_the_folders_sit_in_the_panels_and_the_panels_leave_a_gap(user: User) -> None:
+    await user.open("/rungroupfrozentable")
+    widget = _widget(user)
+    assert widget._group_view.parent_slot.name == "before"
+    assert widget._run_view.parent_slot.name == "after"
+    assert widget._group_view._style["height"] == widget._run_view._style["height"] == "100%"
+    assert widget._splitter.props["before-class"] == "q-pr-xs"
+    assert widget._splitter.props["after-class"] == "q-pl-xs"
