@@ -1044,3 +1044,74 @@ async def test_has_no_public_run_view_attributes(user: User) -> None:
             IPTSRunGroupFrozenTable(
                 agent=widget._agent, grouping_function=BY_TITLE, group_column="Title", runview_columns=["Title"]
             )
+
+
+# -- titles of the two folders --------------------------------------------------
+
+
+async def test_the_default_titles_reach_the_inner_table(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    assert (widget.group_title, widget.run_title) == ("Group View", "Run View")
+    assert (_inner(user).group_title, _inner(user).run_title) == ("Group View", "Run View")
+
+
+async def test_custom_titles_reach_the_empty_and_the_loaded_table(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user:
+        widget = IPTSRunGroupFrozenTable(
+            agent=_widget(user)._agent,
+            grouping_function=BY_TITLE,
+            group_column="Title",
+            group_title=" Samples ",
+            run_title="Runs",
+        )
+    assert (widget.group_title, widget.run_title) == ("Samples", "Runs")
+    await _load(widget)
+    assert (widget.group_title, widget.run_title) == ("Samples", "Runs")
+    assert (widget._table._group_view.title, widget._table._run_view.title) == ("Samples", "Runs")
+
+
+@pytest.mark.parametrize("name", ["group_title", "run_title"])
+@pytest.mark.parametrize("value", [3, None])
+async def test_a_title_that_is_not_a_string_raises_type_error(user: User, name: str, value) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    with user, pytest.raises(TypeError):
+        IPTSRunGroupFrozenTable(
+            agent=_widget(user)._agent, grouping_function=BY_TITLE, group_column="Title", **{name: value}
+        )
+
+
+async def test_edited_titles_persist_across_every_load(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    # The load of runs replaces the empty table, and a load without runs replaces the table of runs.
+    for runs in (RUNS, [], RUNS_OTHER):
+        first = _inner(user)
+        first._group_view.title = f"Groups {len(runs)}"
+        first._run_view.title = f"Runs {len(runs)}"
+        await _load(widget, runs)
+        assert _inner(user) is not first
+        assert (widget.group_title, widget.run_title) == (f"Groups {len(runs)}", f"Runs {len(runs)}")
+        assert (_inner(user)._group_view.title, _inner(user)._run_view.title) == (
+            f"Groups {len(runs)}",
+            f"Runs {len(runs)}",
+        )
+
+
+async def test_titles_that_the_user_edits_after_a_load_persist_in_the_next_one(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    await _load(widget)
+    _inner(user)._group_view.title = "Edited"
+    await _load(widget, RUNS_OTHER)
+    assert widget.group_title == "Edited"
+    assert widget.run_title == "Run View"
+
+
+async def test_the_title_properties_are_read_only(user: User) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    for name in ("group_title", "run_title"):
+        with pytest.raises(AttributeError):
+            setattr(widget, name, "x")

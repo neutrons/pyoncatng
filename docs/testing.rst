@@ -121,7 +121,8 @@ the run number. Use ``FakeAgent`` to script a failure such as an expired session
 Trying the Widgets Offline
 --------------------------
 
-The test application serves pages that use the recordings, so the widgets can be tried without signing in. Start it:
+The test application serves pages that use the recordings, so the widgets can be tried without signing in. Some pages
+show sample data instead. Start it:
 
 .. code-block:: bash
 
@@ -132,6 +133,7 @@ The application has no page at its root address, so the message ``http://127.0.0
 
 * ``http://localhost:8080/iptstable-recorded`` shows the runs of an experiment in a table.
 * ``http://localhost:8080/iptsrungroupfrozentable-recorded`` shows the same runs grouped by title.
+* ``http://localhost:8080/titledruntable`` shows a table of sample runs in a folder with an editable title.
 
 Enter ``IPTS-24703`` or ``IPTS-38077`` in the ``IPTS:`` field and press Load. The widgets also accept the bare
 number, for example ``24703``. An IPTS without a recording shows the message "Could not load runs for IPTS-...: No

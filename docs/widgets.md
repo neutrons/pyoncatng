@@ -121,6 +121,70 @@ button. The callbacks registered with `on_selection_change` run afterwards.
    :members:
 ```
 
+## Titled Run Table
+
+### Using the Table
+
+```{figure} media/titledRunTable.png
+:alt: TitledRunTable widget showing a run table in a folder whose tab holds the title "Run View"
+:width: 100%
+
+The titled run table: a [run table](#run-table) in a folder whose tab holds the
+title, here "Run View".
+```
+
+The titled run table is a [run table](#run-table) in a folder. The tab of the
+folder holds a title that says what the table is for. The table inside behaves
+as described for the run table: you select, sort, and reorder its columns in
+the same way.
+
+Click the title to edit it. Press `Enter`, or click elsewhere, to keep the new
+title, and press `Escape` to cancel the edit and restore the previous title.
+Spaces before and after the title are removed. The title may be empty, in which
+case the tab shows a grey "Title" until you type one. The tab grows with the
+title. A title that does not fit in the width of the folder ends with "...".
+Pointing at the title shows it in full, except while you edit it. Where the
+browser does not support sizing a field to its text, such as Firefox, the tab
+keeps a fixed width instead of growing with the title.
+
+### Implementation Details
+
+`TitledRunTable` is a `ui.column` that holds a `RunTable`, which is available
+as the read-only property `table`. Use `table` for the selection and the rows,
+as for any run table. The widget does not forward the methods of the table.
+
+The constructor takes the arguments of `RunTable` (`columns`, `rows`, and
+`key_column`) and these:
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `title` | `"Table"` | The title in the tab. It must be a string, or `TypeError` is raised. |
+| `on_title_change` | `None` | Called with the new title, a plain string, when the title changes. It may be a function or an `async` function. |
+| `margin` | `"6px"` | Gap between the edge of the folder and the table, as a CSS length. An `int` is a number of pixels. |
+| `background` | `"#e4e7ec"` | Colour of the folder, as a CSS colour. |
+| `title_font_size` | `"16px"` | Size of the bold title, as a CSS length. An `int` is a number of pixels. |
+
+The property `title` returns the current title, and assigning a string to it
+changes the title. `on_title_change` runs only when the new title differs from
+the current one, whether the user or the application changed it. The margin,
+the colour, and the size of the title are set when the widget is created and
+cannot be changed afterwards.
+
+```python
+folder = TitledRunTable(
+    columns=columns,
+    rows=rows,
+    title="Run View",
+    on_title_change=lambda title: print("new title:", title),
+)
+folder.table.on_selection_change(on_change)
+```
+
+```{eval-rst}
+.. autoclass:: pyoncatng.widgets.titledruntable.TitledRunTable
+   :members:
+```
+
 ## IPTS Run Table
 
 ### Using the table
@@ -191,12 +255,12 @@ methods, which delegate to the underlying table.
 ### Using the table
 
 ```{figure} media/runGroupFrozenTable.png
-:alt: RunGroupFrozenTable widget with a table of groups with Title, First, Last, and Size columns on the left, with the Sample A 25C group selected, and a run view on the right listing that group's four runs
+:alt: RunGroupFrozenTable widget with a Group View folder on the left holding a table of groups with Title, First, Last, and Size columns, with the Sample A 25C group selected, and a Run View folder on the right listing that group's four runs
 :width: 100%
 
 The grouped run table from the tutorial, with runs grouped by title. The
-selected group, `Sample A 25C`, holds four runs; the run view to the right of
-the table lists them.
+selected group, `Sample A 25C`, holds four runs; the "Run View" folder to the
+right of the "Group View" folder lists them.
 ```
 
 The grouped run table summarizes a list of runs by showing **one row per group**
@@ -219,6 +283,12 @@ click to add or remove individual rows, and `Shift` + click to select a
 contiguous range. The application then uses the runs of the selected groups;
 the run view, described below, lists them.
 
+Each table is in a folder with a title, "Group View" for the groups and "Run
+View" for the run view by default. Click a title to rename it, as in the
+[titled run table](#titled-run-table): press `Enter` to keep the new title and
+`Escape` to cancel the edit. The application can choose the titles that the
+folders start with and read the titles that you chose.
+
 Click a column header to sort the groups as in the [run table](#run-table). The
 table opens sorted by the leftmost column, the group key, in descending order,
 with blank keys last. Columns other than the leftmost one can be reordered by
@@ -227,21 +297,23 @@ and rows cannot be dragged.
 
 ### Run View
 
-To the right of the groups, the run view lists the runs of the selected groups. It
-is empty while no group is selected, and it follows every change of the selection.
+To the right of the groups, in the "Run View" folder, the run view lists the runs of
+the selected groups. It is empty while no group is selected, and it follows every change of the selection.
 Its first column is the run number, locked to the left, and its second column is
 the group key of each run, so that you can tell which group a run belongs to, even
 when you select several groups. The other columns are the values of the runs. Click
 a header to sort the runs, which the run view otherwise shows by decreasing run
 number; the next change of the selection restores that order. A row of the run view
 can be highlighted, but doing so changes nothing. Drag the separator between the
-two tables to change their widths.
+two folders to change their widths.
 
 The application controls the run view when it creates the table:
 
-- `show_runview` is `True` by default. With `False`, only the groups are shown and
-  fill the width of the table. Set the attribute `show_runview` to hide or show the
-  run view later; showing it again restores the width that you dragged it to.
+- `show_runview` is `True` by default. With `False`, the whole "Run View" folder,
+  with its title, is hidden. The "Group View" folder keeps its width, the space of
+  the run view stays empty, and the separator is hidden. Set the attribute
+  `show_runview` to hide or show the run view later; showing it again gives back the
+  separator and the title that the folder had.
 - `runview_columns` is the list of the columns that follow the run number, in display
   order. By default the run view shows every value of the runs. The column of the
   group key always comes first, whether or not the list names it. A column with a
@@ -257,10 +329,11 @@ of the run view, must not be changed after the table is created.
 
 `RunGroupFrozenTable` groups run dictionaries with a grouping function and shows
 one row per group, where [`RunTable`](#run-table) shows one row per run. Unlike `RunTable`,
-its data cannot be replaced after it is created: it is a `ui.card` that wraps a private
-`RunTable`, and it does not expose the methods that replace the table's data
-(such as `set_rows()`, `options`, or `run_grid_method()`). The wrapped table
-keeps every `RunTable` interaction rule: read-only cells, a locked first column,
+its data cannot be replaced after it is created: it is a `ui.card` that holds two
+[`TitledRunTable`](#titled-run-table) folders, each wrapping a `RunTable`, and it does
+not expose the methods that replace the table's data
+(such as `set_rows()`, `options`, or `run_grid_method()`). The wrapped tables
+keep every `RunTable` interaction rule: read-only cells, a locked first column,
 movable remaining columns, sortable columns, no row dragging, and multi-row
 selection. The name refers to the data: the order and the number of the rows,
 the groups, and the cells never change, although you can add keys to the run
@@ -306,6 +379,12 @@ Constructor arguments:
   `DEFAULT_SUMMARY_COLUMNS`, the `First`, `Last`, and `Size` columns. `None` is
   not accepted. A function must not modify the rows that it receives, which are
   your dictionaries.
+- `group_title` and `run_title` — the titles that the "Group View" and "Run View"
+  folders start with. They default to `"Group View"` and `"Run View"`, are stripped
+  of surrounding whitespace, and may be empty. A value that is not a string raises
+  `TypeError`. The read-only properties `group_title` and `run_title` return the
+  current titles, including an edit by the user. `RunGroupFrozenTable.empty()` takes
+  the same two arguments.
 
 The constructor raises `ValueError` if `rows` is empty, `grouping_function` is not
 callable or fails for a run (the message names the run), `group_column` or
@@ -366,13 +445,13 @@ button. The callbacks registered with `on_selection_change` run afterwards.
 ### Using the table
 
 ```{figure} media/iptsRunGroupFrozenTable.png
-:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, and a table of run groups with Title, First, Last, and Size columns on the left, with two groups selected, and a run view on the right listing the five runs of those groups
+:alt: IPTSRunGroupFrozenTable widget with an IPTS input, a Load button, a Group View folder on the left holding a table of run groups with Title, First, Last, and Size columns, with two groups selected, and a Run View folder on the right listing the five runs of those groups
 :width: 100%
 
 The IPTS grouped run table from the tutorial, showing the runs of IPTS-24703
 on SNS / USANS grouped by title. The two selected groups, `Rheo align` and
-`Align:Rheo Empty Instrument`, hold two and three runs; the run view to the right
-of the table lists all five.
+`Align:Rheo Empty Instrument`, hold two and three runs; the "Run View" folder to
+the right of the "Group View" folder lists all five.
 ```
 
 The IPTS grouped run table loads the runs of one experiment and shows them
@@ -392,12 +471,15 @@ groups by clicking a row, `Ctrl`/`Cmd` + click to add or remove individual rows,
 `Shift` + click to select a contiguous range, or `Space` to add or remove the row
 that has the keyboard focus. Move the focus with the arrow keys.
 
-The runs of the selected groups appear in the run view to the right of the groups, as in
-the [grouped run table](#run-view). Its columns are the run number, the group key, and the
-variables that the application asks for, in their order, and they are shown before the
-first **Load** as well. Pass `show_runview=False` when you create the widget to show
-only the groups. Every **Load** returns the separator between the tables to its
-initial position.
+The runs of the selected groups appear in the "Run View" folder to the right of the
+"Group View" folder, as in the [grouped run table](#run-view). Its columns are the
+run number, the group key, and the variables that the application asks for, in their
+order, and they are shown before the first **Load** as well. Pass `show_runview=False`
+when you create the widget to show only the groups. Every **Load** returns the
+separator between the tables to its initial position.
+
+Click the title of a folder to rename it, as in the grouped run table. A title that
+you chose is kept by every **Load**.
 
 Every **Load** of an IPTS number replaces the table and clears the selection and
 any sort that you chose, including a reload of the same IPTS. The application
@@ -451,6 +533,11 @@ Constructor arguments:
 - `processing_variables` — ordered `(display label, ONCat metadata path)` pairs,
   as in `IPTSTable`. The default labels are `Title`, `Start Time`, and
   `Total Counts`.
+- `group_title` and `run_title` — the titles that the two folders start with, as in
+  the [grouped run table](#grouped-run-table). They default to `"Group View"` and
+  `"Run View"`. Every **Load** passes the current titles, including an edit by the
+  user, to the new inner table. The read-only properties `group_title` and
+  `run_title` return them.
 - `ipts_storage_key` — the key under which the last loaded IPTS number is
   remembered, as in `IPTSTable`. Defaults to `"ipts_last"`.
 - `summary_columns` — the `(label, function)` pairs of the columns that follow
@@ -460,10 +547,12 @@ Constructor arguments:
 
 The constructor raises `ValueError` if `processing_variables` is malformed,
 contains the label `ID` or a repeated label, `grouping_function` is not callable,
-`group_column` is empty or a reserved name, or `summary_columns` is invalid. An
+`group_column` is empty or a reserved name, or `summary_columns` is invalid. It
+raises `TypeError` if `group_title` or `run_title` is not a string. An
 error in the grouping function, such as a mistyped label in `by_pv`, is not detected at construction: the first **Load**
 reports it in the message area, naming the row that failed. All
-arguments are fixed for the lifetime of the widget.
+arguments are fixed for the lifetime of the widget, except that the user can
+edit the titles.
 
 The widget stores only what must outlive one inner table: the callbacks
 registered with `on_selection_change`. It registers them again on each new inner

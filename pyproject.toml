@@ -179,6 +179,7 @@ test-docs = { cmd = "sphinx-build -M doctest docs docs/_build", description = "T
 tutorial-login = { cmd = "python tutorials/login/main.py", description = "Run the ONCat login tutorial" }
 tutorial-runtable = { cmd = "python tutorials/runtable/main.py", description = "Run the RunTable tutorial" }
 tutorial-iptstable = { cmd = "python tutorials/iptstable/main.py", description = "Run the IPTSTable tutorial" }
+tutorial-titledruntable = { cmd = "python tutorials/titledruntable/main.py", description = "Run the TitledRunTable tutorial" }
 tutorial-rungroupfrozentable = { cmd = "python tutorials/rungroupfrozentable/main.py", description = "Run the RunGroupFrozenTable tutorial" }
 tutorial-iptsrungroupfrozentable = { cmd = "python tutorials/iptsrungroupfrozentable/main.py", description = "Run the IPTSRunGroupFrozenTable tutorial" }
 # Testing
