@@ -16,9 +16,10 @@ The margin around the table, the colour of the folder and the size of the title 
 stored as CSS custom properties of the container, and there are no setters.
 """
 
+import weakref
 from typing import Any, Callable, Optional, Sequence
 
-from nicegui import ui
+from nicegui import Client, context, ui
 
 from pyoncatng.widgets.runtable import DEFAULT_KEY_COLUMN, Row, RunTable
 
@@ -33,6 +34,108 @@ FOLDER_CLASS = "pyoncatng-folder"
 TAB_CLASS = "pyoncatng-folder-tab"
 TITLE_CLASS = "pyoncatng-folder-title"
 BODY_CLASS = "pyoncatng-folder-body"
+
+
+# The shape of the folder. The tab and the body share one colour and have no border, so they read as one folder: the
+# body has no rounded corner at the top-left, where the tab continues down its left edge, and a skewed strip with the
+# same colour, drawn behind the title, gives the tab its slanted right edge. The margin, the colour and the size of the
+# title come from the custom properties of the container.
+_TAB_RADIUS = "12px"
+_BODY_RADIUS = "14px"
+_SLANT_WIDTH = "22px"
+_SLANT_ANGLE = "24deg"
+_FOLDER_CSS = f"""
+.{FOLDER_CLASS} {{
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}}
+.{TAB_CLASS} {{
+  position: relative;
+  isolation: isolate;
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-width: calc(100% - {_SLANT_WIDTH});
+  min-width: 0;
+  padding: 2px 0 2px var(--folder-margin);
+  background: var(--folder-background);
+  border-radius: {_TAB_RADIUS} 0 0 0;
+}}
+.{TAB_CLASS}::after {{
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: {_SLANT_WIDTH};
+  z-index: -1;
+  background: var(--folder-background);
+  border-top-right-radius: {_TAB_RADIUS};
+  transform: skewX({_SLANT_ANGLE});
+  transform-origin: bottom left;
+}}
+.{TITLE_CLASS} {{
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--folder-title-size);
+  font-weight: bold;
+}}
+.{TITLE_CLASS} .q-field__control {{
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}}
+.{TITLE_CLASS} .q-field__control::before,
+.{TITLE_CLASS} .q-field__control::after {{
+  display: none;
+}}
+.{TITLE_CLASS} .q-field__native {{
+  field-sizing: content;
+  width: auto;
+  min-width: 6ch;
+  max-width: 100%;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-weight: bold;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}}
+.{TITLE_CLASS} .q-field__native:focus {{
+  background: rgba(255, 255, 255, 0.55);
+  text-overflow: clip;
+}}
+.{TITLE_CLASS} .q-field__native::placeholder {{
+  color: rgba(0, 0, 0, 0.4);
+  font-weight: normal;
+  opacity: 1;
+}}
+.{BODY_CLASS} {{
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--folder-margin);
+  background: var(--folder-background);
+  border-radius: 0 {_BODY_RADIUS} {_BODY_RADIUS} {_BODY_RADIUS};
+}}
+"""
+
+# The clients that already hold the style sheet, so that several folders on one page add it once.
+_styled_clients: "weakref.WeakSet[Client]" = weakref.WeakSet()
+
+
+def _add_folder_css() -> None:
+    """Add the style sheet of the folder to the current page, once."""
+    client = context.client
+    if client not in _styled_clients:
+        _styled_clients.add(client)
+        ui.add_css(_FOLDER_CSS)
 
 
 def validate_title(title: Any) -> str:
@@ -101,6 +204,7 @@ class TitledRunTable(ui.column):
     ) -> None:
         title = validate_title(title)
         super().__init__()
+        _add_folder_css()
         self._title = title
         self._on_title_change = on_title_change
         # The title that an edit started from; Escape restores it.

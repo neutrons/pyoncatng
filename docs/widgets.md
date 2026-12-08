@@ -121,6 +121,70 @@ button. The callbacks registered with `on_selection_change` run afterwards.
    :members:
 ```
 
+## Titled Run Table
+
+### Using the Table
+
+```{figure} media/titledRunTable.png
+:alt: TitledRunTable widget showing a run table in a folder whose tab holds the title "Run View"
+:width: 100%
+
+The titled run table: a [run table](#run-table) in a folder whose tab holds the
+title, here "Run View".
+```
+
+The titled run table is a [run table](#run-table) in a folder. The tab of the
+folder holds a title that says what the table is for. The table inside behaves
+as described for the run table: you select, sort, and reorder its columns in
+the same way.
+
+Click the title to edit it. Press `Enter`, or click elsewhere, to keep the new
+title, and press `Escape` to cancel the edit and restore the previous title.
+Spaces before and after the title are removed. The title may be empty, in which
+case the tab shows a grey "Title" until you type one. The tab grows with the
+title. A title that does not fit in the width of the folder ends with "...", and
+pointing at it shows the whole title. Where the browser does not support sizing
+a field to its text, such as Firefox, the tab keeps a fixed width instead of
+growing with the title.
+
+### Implementation Details
+
+`TitledRunTable` is a `ui.column` that holds a `RunTable`, which is available
+as the read-only property `table`. Use `table` for the selection and the rows,
+as for any run table. The widget does not forward the methods of the table.
+
+The constructor takes the arguments of `RunTable` (`columns`, `rows`, and
+`key_column`) and these:
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `title` | `"Table"` | The title in the tab. It must be a string, or `TypeError` is raised. |
+| `on_title_change` | `None` | Called with the new title, a plain string, when the title changes. |
+| `margin` | `"6px"` | Gap between the edge of the folder and the table, as a CSS length. An `int` is a number of pixels. |
+| `background` | `"#e4e7ec"` | Colour of the folder, as a CSS colour. |
+| `title_font_size` | `"16px"` | Size of the bold title, as a CSS length. An `int` is a number of pixels. |
+
+The property `title` returns the current title, and assigning a string to it
+changes the title. `on_title_change` runs only when the new title differs from
+the current one, whether the user or the application changed it. The margin,
+the colour, and the size of the title are set when the widget is created and
+cannot be changed afterwards.
+
+```python
+folder = TitledRunTable(
+    columns=columns,
+    rows=rows,
+    title="Run View",
+    on_title_change=lambda title: print("new title:", title),
+)
+folder.table.on_selection_change(on_change)
+```
+
+```{eval-rst}
+.. autoclass:: pyoncatng.widgets.titledruntable.TitledRunTable
+   :members:
+```
+
 ## IPTS Run Table
 
 ### Using the table

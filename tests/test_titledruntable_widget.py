@@ -15,6 +15,7 @@ import pytest
 from nicegui import ui
 from nicegui.testing import User
 
+from pyoncatng.widgets import titledruntable
 from pyoncatng.widgets.runtable import RunTable
 from pyoncatng.widgets.titledruntable import (
     BODY_CLASS,
@@ -253,3 +254,22 @@ async def test_a_run_table_argument_reaches_the_inner_table(user: User) -> None:
         widget = TitledRunTable(columns=["a", "b"], rows=[{"a": 1, "b": 2}], key_column="b")
     assert widget.table.options["columnDefs"][0]["field"] == "b"
     assert isinstance(widget.table, ui.aggrid)
+
+
+async def test_two_folders_on_one_page_add_the_style_sheet_once(user: User, monkeypatch: pytest.MonkeyPatch) -> None:
+    await user.open("/runtable-empty")
+    added: List[str] = []
+    monkeypatch.setattr(titledruntable.ui, "add_css", added.append)
+    with user:
+        TitledRunTable(columns=COLUMNS)
+        TitledRunTable(columns=COLUMNS)
+    assert len(added) == 1
+    assert titledruntable.FOLDER_CLASS in added[0]
+
+
+async def test_each_page_gets_the_style_sheet(user: User, monkeypatch: pytest.MonkeyPatch) -> None:
+    added: List[str] = []
+    monkeypatch.setattr(titledruntable.ui, "add_css", added.append)
+    for _ in range(2):
+        await user.open("/titledruntable")
+    assert len(added) == 2
