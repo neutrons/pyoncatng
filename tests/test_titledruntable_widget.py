@@ -383,6 +383,10 @@ async def test_an_async_callback_can_notify_the_user(user: User) -> None:
     widget = await _build(user, on_title_change=on_change)
     widget.title = "Notified"
     await user.should_see("saved Notified")
+    # A user edit calls it in the same way.
+    widget._title_input.value = "Typed"
+    _trigger(user, "blur")
+    await user.should_see("saved Typed")
 
 
 async def test_a_sync_callback_returning_a_value_is_not_scheduled(user: User) -> None:
