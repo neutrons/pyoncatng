@@ -8,6 +8,7 @@ Two layers (mirroring ``test_runtable_widget.py``):
   with custom values. A widget with default values is built inside the client context of a page (``with user:``).
 """
 
+import asyncio
 import inspect
 from typing import List
 
@@ -273,3 +274,95 @@ async def test_each_page_gets_the_style_sheet(user: User, monkeypatch: pytest.Mo
     for _ in range(2):
         await user.open("/titledruntable")
     assert len(added) == 2
+
+
+async def test_escape_returns_to_a_title_that_the_application_set_during_the_edit(user: User, monkeypatch) -> None:
+    changes: List[str] = []
+    widget = await _build(user, title="A", on_title_change=changes.append)
+    _blur_requests(widget, monkeypatch)
+    _trigger(user, "focus")
+    widget.title = "B"
+    assert changes == ["B"]
+    _trigger(user, "keydown.escape")
+    _trigger(user, "blur")
+    assert widget.title == "B"
+    assert widget._title_input.value == "B"
+    assert changes == ["B"]
+
+
+async def test_enter_that_confirms_an_input_method_composition_does_not_commit(user: User, monkeypatch) -> None:
+    changes: List[str] = []
+    widget = await _build(user, title="Start", on_title_change=changes.append)
+    requested = _blur_requests(widget, monkeypatch)
+    _trigger(user, "focus")
+    widget._title_input.value = "ni"
+    user.find(marker="title").trigger("keydown.enter", args={"isComposing": True})
+    assert widget.title == "Start"
+    assert changes == []
+    assert requested == []
+    # The next Enter, outside a composition, keeps the title.
+    user.find(marker="title").trigger("keydown.enter", args={"isComposing": False})
+    assert widget.title == "ni"
+    assert changes == ["ni"]
+    assert requested == ["blur"]
+
+
+async def test_the_tooltip_is_hidden_while_the_title_is_edited(user: User) -> None:
+    widget = await _build(user, title="Start")
+    assert widget._tooltip.visible is True
+    _trigger(user, "focus")
+    assert widget._tooltip.visible is False
+    # A title that the application sets during the edit does not bring the tooltip back.
+    widget.title = "Other"
+    assert widget._tooltip.visible is False
+    assert widget._tooltip.text == "Other"
+    _trigger(user, "blur")
+    assert widget._tooltip.visible is True
+    assert widget._tooltip.text == "Other"
+
+
+async def test_the_tooltip_returns_after_enter_and_after_escape(user: User, monkeypatch) -> None:
+    widget = await _build(user, title="Start")
+    _blur_requests(widget, monkeypatch)
+    _trigger(user, "focus")
+    widget._title_input.value = "New"
+    _trigger(user, "keydown.enter")
+    assert (widget._tooltip.visible, widget._tooltip.text) == (True, "New")
+    _trigger(user, "focus")
+    widget._title_input.value = "Typed"
+    _trigger(user, "keydown.escape")
+    _trigger(user, "blur")
+    assert (widget._tooltip.visible, widget._tooltip.text) == (True, "New")
+
+
+async def test_an_empty_title_has_no_tooltip_after_an_edit(user: User) -> None:
+    widget = await _build(user, title="Start")
+    _trigger(user, "focus")
+    widget._title_input.value = ""
+    _trigger(user, "blur")
+    assert widget.title == ""
+    assert widget._tooltip.visible is False
+
+
+async def test_an_async_callback_runs_as_a_background_task(user: User) -> None:
+    changes: List[str] = []
+
+    async def on_change(title: str) -> None:
+        changes.append(title)
+
+    widget = await _build(user, on_title_change=on_change)
+    widget.title = "Async"
+    await asyncio.sleep(0.05)
+    assert changes == ["Async"]
+    # A user edit calls it in the same way.
+    widget._title_input.value = "Edited"
+    _trigger(user, "blur")
+    await asyncio.sleep(0.05)
+    assert changes == ["Async", "Edited"]
+
+
+async def test_a_sync_callback_returning_a_value_is_not_scheduled(user: User) -> None:
+    changes: List[str] = []
+    widget = await _build(user, on_title_change=lambda title: changes.append(title) or title)
+    widget.title = "Sync"
+    assert changes == ["Sync"]

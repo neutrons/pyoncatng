@@ -72,11 +72,11 @@ _UNSHOWABLE_CELL_MESSAGE = (
     "Summary column %r, group %r: function %s returned %s, which cannot be shown; the cell is empty."
 )
 
-# Initial position of the splitter, as the percentage of the width given to the group table, and its limits.
 # Titles that the two folders start with.
 DEFAULT_GROUP_TITLE = "Group View"
 DEFAULT_RUN_TITLE = "Run View"
 
+# Initial position of the splitter, as the percentage of the width given to the group table, and its limits.
 _SPLITTER_POSITION = 40
 _SPLITTER_LIMITS = (15, 85)
 
@@ -533,8 +533,8 @@ class RunGroupFrozenTable(ui.card):
         be serialized to JSON.
     show_runview : bool, optional
         Whether the run view, to the right of the group table, is visible. Defaults to ``True``. The attribute
-        :attr:`show_runview` changes it at any time. While the run view is hidden the group table fills the card, and
-        showing it again restores the position that the user dragged the splitter to. The error records about columns
+        :attr:`show_runview` changes it at any time. While the run view is hidden the group table keeps its width, the
+        space of the run view stays empty, and the separator cannot be dragged. The error records about columns
         that cannot be shown are not written while the run view is hidden, and the run view is not updated by a
         change of the selection. Both happen when it is shown.
     runview_columns : list of str, optional
@@ -628,7 +628,6 @@ class RunGroupFrozenTable(ui.card):
         self._runview_log_pending = not show_runview
         self._selected_group_indexes: Tuple[int, ...] = ()
         self._show_runview = show_runview
-        self._splitter_position: float = _SPLITTER_POSITION
         self._build_ui(group_title, run_title)
         if not show_runview:
             self._apply_runview_visibility()
@@ -814,8 +813,8 @@ class RunGroupFrozenTable(ui.card):
     def show_runview(self) -> bool:
         """Whether the run view is visible. Setting it hides or shows the run view at any time.
 
-        Showing the run view gives the runs of the current selection and restores the position that the user dragged
-        the splitter to. A value that is not a ``bool`` raises ``ValueError``.
+        Showing the run view gives the runs of the current selection. A value that is not a ``bool`` raises
+        ``ValueError``.
         """
         return self._show_runview
 
@@ -853,11 +852,9 @@ class RunGroupFrozenTable(ui.card):
             self._refresh_runview()
 
     def _apply_runview_visibility(self) -> None:
-        """Hide the run view and its separator, or show them at the position that the user dragged to."""
+        """Hide the run view and its separator, or show them. The splitter keeps its position either way."""
         if self._show_runview:
-            self._splitter.props["limits"] = _SPLITTER_LIMITS
             self._splitter.props(remove="disable separator-class")
-            self._splitter.value = self._splitter_position
             if self._runview_log_pending:
                 self._runview_log_pending = False
                 self._runview_columns = resolve_runview_columns(
@@ -867,11 +864,8 @@ class RunGroupFrozenTable(ui.card):
             self._refresh_runview()
             self._run_view.set_visibility(True)
         else:
-            self._splitter_position = self._splitter.value
             self._run_view.set_visibility(False)
-            self._splitter.props["limits"] = (100, 100)
             self._splitter.props("disable separator-class=hidden")
-            self._splitter.value = 100
 
     # -- selection ----------------------------------------------------------
 

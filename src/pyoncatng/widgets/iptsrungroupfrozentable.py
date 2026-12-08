@@ -226,7 +226,8 @@ class IPTSRunGroupFrozenTable(ui.card):
         # The titles of the folders. Every Load builds a new inner table, which starts with the current titles.
         self._group_title = group_title
         self._run_title = run_title
-        self._table: Optional[RunGroupFrozenTable] = None
+        # ``_build_ui`` sets it with its first call of ``_replace_table``; ``None`` marks that no table exists yet.
+        self._table: RunGroupFrozenTable = None  # type: ignore[assignment]
         self._ipts_storage_key = ipts_storage_key
         self._busy = False
         self._callbacks: List[Callable[..., Any]] = []

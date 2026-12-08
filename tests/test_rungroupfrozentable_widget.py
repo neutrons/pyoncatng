@@ -1230,13 +1230,14 @@ async def test_hiding_the_run_view_leaves_the_group_table_alone(user: User) -> N
     widget = _widget(user)
     widget.show_runview = False
     assert widget._run_view.visible is False
-    assert widget._splitter.value == 100
-    assert tuple(widget._splitter.props["limits"]) == (100, 100)
+    # The group folder keeps its width and the separator can no longer be dragged.
+    assert widget._splitter.value == 40
+    assert tuple(widget._splitter.props["limits"]) == (15, 85)
     assert widget._splitter.props["separator-class"] == "hidden"
     assert widget._splitter.props["disable"] is True
 
 
-async def test_showing_the_run_view_restores_the_dragged_position(user: User) -> None:
+async def test_hiding_the_run_view_keeps_the_dragged_position(user: User) -> None:
     await user.open("/rungroupfrozentable")
     widget = _widget(user)
     widget._splitter.value = 55  # the browser sends the position that the user dragged to

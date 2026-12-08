@@ -9,6 +9,8 @@ what the table is for, and the user edits it in place:
 * **Escape** cancels the edit and restores the title that the edit started from.
 * Whitespace around the title is removed, and the title may be empty. An empty title shows a grey placeholder that is
   not part of the title.
+* Pointing at the title shows it in full in a tooltip, except while it is edited, because the tooltip shows the title
+  that was last kept.
 
 The inner table is available as :attr:`TitledRunTable.table`. The widget does not forward the methods of the table.
 
@@ -16,10 +18,11 @@ The margin around the table, the colour of the folder and the size of the title 
 stored as CSS custom properties of the container, and there are no setters.
 """
 
+import inspect
 import weakref
 from typing import Any, Callable, Optional, Sequence
 
-from nicegui import Client, context, ui
+from nicegui import Client, background_tasks, context, ui
 
 from pyoncatng.widgets.runtable import DEFAULT_KEY_COLUMN, Row, RunTable
 
@@ -175,7 +178,8 @@ class TitledRunTable(ui.column):
         The title in the tab. It is stripped of surrounding whitespace and may be empty. Defaults to ``"Table"``.
     on_title_change : callable, optional
         Called with the new title, a plain string, whenever the title changes to a value that differs from the current
-        one. The user's edits and assignments to :attr:`title` both call it.
+        one. The user's edits and assignments to :attr:`title` both call it. It may be a function or an ``async``
+        function, which runs as a background task.
     margin : str or int, optional
         Gap between the edge of the folder and the table, as a CSS length. An ``int`` is a number of pixels.
         Defaults to ``"6px"``.
@@ -209,6 +213,8 @@ class TitledRunTable(ui.column):
         self._on_title_change = on_title_change
         # The title that an edit started from; Escape restores it.
         self._edit_start = title
+        # Whether the user is editing. The tooltip shows the committed title, which the input no longer holds then.
+        self._editing = False
         self.classes(f"{FOLDER_CLASS} no-wrap").style(
             f"gap: 0; --folder-margin: {_css_length(margin)}; --folder-background: {background}; "
             f"--folder-title-size: {_css_length(title_font_size)}"
@@ -219,13 +225,13 @@ class TitledRunTable(ui.column):
                 self._title_input.classes(TITLE_CLASS)
                 with self._title_input:
                     self._tooltip = ui.tooltip(title)
-                self._tooltip.set_visibility(bool(title))
+                self._update_tooltip()
             with ui.element("div").classes(BODY_CLASS):
                 self._table = RunTable(columns=columns, rows=rows, key_column=key_column).style(
                     "flex: 1 1 auto; min-height: 0"
                 )
         self._title_input.on("focus", self._start_edit)
-        self._title_input.on("keydown.enter", self._on_enter)
+        self._title_input.on("keydown.enter", self._on_enter, args=["isComposing"])
         self._title_input.on("keydown.escape", self._on_escape)
         self._title_input.on("blur", self._commit)
 
@@ -253,8 +259,15 @@ class TitledRunTable(ui.column):
 
     def _start_edit(self, _event: Any = None) -> None:
         self._edit_start = self._title
+        self._editing = True
+        self._update_tooltip()
 
-    def _on_enter(self, _event: Any = None) -> None:
+    def _on_enter(self, event: Any) -> None:
+        # ``event`` has no default value, because NiceGUI passes the event only to a handler that requires it.
+        # The Enter key that confirms a text composition of an input method is not a request to keep the title.
+        args = getattr(event, "args", None)
+        if isinstance(args, dict) and args.get("isComposing"):
+            return
         self._commit()
         self._title_input.run_method("blur")
 
@@ -264,7 +277,14 @@ class TitledRunTable(ui.column):
 
     def _commit(self, _event: Any = None) -> None:
         """Keep the text of the input as the title, without surrounding whitespace."""
+        self._editing = False
         self._set_title(validate_title(self._title_input.value or ""))
+        self._update_tooltip()
+
+    def _update_tooltip(self) -> None:
+        """Show the tooltip with the title, unless the title is empty or the user is editing it."""
+        self._tooltip.text = self._title
+        self._tooltip.set_visibility(bool(self._title) and not self._editing)
 
     def _set_title(self, title: str) -> None:
         """Store ``title``, show it in the input and the tooltip, and call the callback when it changed."""
@@ -274,7 +294,11 @@ class TitledRunTable(ui.column):
         if title == self._title:
             return
         self._title = title
-        self._tooltip.text = title
-        self._tooltip.set_visibility(bool(title))
+        # A title that the application sets is committed, so Escape returns to it and not to an older title.
+        self._edit_start = title
+        self._update_tooltip()
         if self._on_title_change is not None:
-            self._on_title_change(title)
+            result = self._on_title_change(title)
+            # An ``async def`` callback returns a coroutine, which runs as a background task.
+            if inspect.isawaitable(result):
+                background_tasks.create(result, name="on_title_change")

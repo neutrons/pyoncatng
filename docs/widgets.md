@@ -142,10 +142,10 @@ Click the title to edit it. Press `Enter`, or click elsewhere, to keep the new
 title, and press `Escape` to cancel the edit and restore the previous title.
 Spaces before and after the title are removed. The title may be empty, in which
 case the tab shows a grey "Title" until you type one. The tab grows with the
-title. A title that does not fit in the width of the folder ends with "...", and
-pointing at it shows the whole title. Where the browser does not support sizing
-a field to its text, such as Firefox, the tab keeps a fixed width instead of
-growing with the title.
+title. A title that does not fit in the width of the folder ends with "...".
+Pointing at the title shows it in full, except while you edit it. Where the
+browser does not support sizing a field to its text, such as Firefox, the tab
+keeps a fixed width instead of growing with the title.
 
 ### Implementation Details
 
@@ -159,7 +159,7 @@ The constructor takes the arguments of `RunTable` (`columns`, `rows`, and
 | Argument | Default | Meaning |
 |---|---|---|
 | `title` | `"Table"` | The title in the tab. It must be a string, or `TypeError` is raised. |
-| `on_title_change` | `None` | Called with the new title, a plain string, when the title changes. |
+| `on_title_change` | `None` | Called with the new title, a plain string, when the title changes. It may be a function or an `async` function. |
 | `margin` | `"6px"` | Gap between the edge of the folder and the table, as a CSS length. An `int` is a number of pixels. |
 | `background` | `"#e4e7ec"` | Colour of the folder, as a CSS colour. |
 | `title_font_size` | `"16px"` | Size of the bold title, as a CSS length. An `int` is a number of pixels. |
@@ -310,10 +310,10 @@ two folders to change their widths.
 The application controls the run view when it creates the table:
 
 - `show_runview` is `True` by default. With `False`, the whole "Run View" folder,
-  with its title, is hidden, and the "Group View" folder fills the width of the
-  table. Set the attribute `show_runview` to hide or show the run view later;
-  showing it again restores the width that you dragged it to and the title that
-  the folder had.
+  with its title, is hidden. The "Group View" folder keeps its width, the space of
+  the run view stays empty, and the separator is hidden. Set the attribute
+  `show_runview` to hide or show the run view later; showing it again gives back the
+  separator and the title that the folder had.
 - `runview_columns` is the list of the columns that follow the run number, in display
   order. By default the run view shows every value of the runs. The column of the
   group key always comes first, whether or not the list names it. A column with a
@@ -472,12 +472,14 @@ groups by clicking a row, `Ctrl`/`Cmd` + click to add or remove individual rows,
 that has the keyboard focus. Move the focus with the arrow keys.
 
 The runs of the selected groups appear in the "Run View" folder to the right of the
-"Group View" folder, as in the [grouped run table](#run-view). Click a title to rename its folder,
-as in the grouped run table. A title that you chose is kept by every **Load**. Its columns are the run number, the group key, and the
-variables that the application asks for, in their order, and they are shown before the
-first **Load** as well. Pass `show_runview=False` when you create the widget to show
-only the groups. Every **Load** returns the separator between the tables to its
-initial position.
+"Group View" folder, as in the [grouped run table](#run-view). Its columns are the
+run number, the group key, and the variables that the application asks for, in their
+order, and they are shown before the first **Load** as well. Pass `show_runview=False`
+when you create the widget to show only the groups. Every **Load** returns the
+separator between the tables to its initial position.
+
+Click the title of a folder to rename it, as in the grouped run table. A title that
+you chose is kept by every **Load**.
 
 Every **Load** of an IPTS number replaces the table and clears the selection and
 any sort that you chose, including a reload of the same IPTS. The application
