@@ -361,6 +361,30 @@ async def test_an_async_callback_runs_as_a_background_task(user: User) -> None:
     assert changes == ["Async", "Edited"]
 
 
+async def test_an_async_callback_can_create_elements(user: User) -> None:
+    async def on_change(title: str) -> None:
+        await asyncio.sleep(0)
+        ui.label(f"renamed to {title}")
+
+    widget = await _build(user, on_title_change=on_change)
+    widget.title = "Setter"
+    await user.should_see("renamed to Setter")
+    # A user edit calls it in the same way.
+    widget._title_input.value = "Typed"
+    _trigger(user, "blur")
+    await user.should_see("renamed to Typed")
+
+
+async def test_an_async_callback_can_notify_the_user(user: User) -> None:
+    async def on_change(title: str) -> None:
+        await asyncio.sleep(0)
+        ui.notify(f"saved {title}")
+
+    widget = await _build(user, on_title_change=on_change)
+    widget.title = "Notified"
+    await user.should_see("saved Notified")
+
+
 async def test_a_sync_callback_returning_a_value_is_not_scheduled(user: User) -> None:
     changes: List[str] = []
     widget = await _build(user, on_title_change=lambda title: changes.append(title) or title)

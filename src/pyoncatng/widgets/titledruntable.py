@@ -299,6 +299,8 @@ class TitledRunTable(ui.column):
         self._update_tooltip()
         if self._on_title_change is not None:
             result = self._on_title_change(title)
-            # An ``async def`` callback returns a coroutine, which runs as a background task.
+            # An ``async def`` callback returns a coroutine, which runs as a background task in the slot of the
+            # widget, as NiceGUI does for its own handlers, so that the callback can create elements and notify.
             if inspect.isawaitable(result):
-                background_tasks.create(result, name="on_title_change")
+                slot = self.parent_slot or self.client.layout.default_slot
+                background_tasks.create(result, name="on_title_change", context=slot)
