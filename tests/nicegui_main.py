@@ -17,6 +17,7 @@ from pyoncatng.widgets.iptstable import IPTSTable
 from pyoncatng.widgets.login import OncatLogin
 from pyoncatng.widgets.rungroupfrozentable import RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
+from pyoncatng.widgets.titledruntable import TitledRunTable
 
 # Column set and generated rows for the RunTable pages. Fetching from ONCat is
 # out of scope, so the tests supply the data directly.
@@ -82,6 +83,19 @@ def noargs_page() -> None:
 @ui.page("/runtable")
 def runtable_page() -> None:
     RunTable(columns=RUNTABLE_COLUMNS, rows=_sample_rows())
+
+
+@ui.page("/titledruntable")
+def titledruntable_page() -> None:
+    # Every styling value differs from its default, and the margin is an int, which stands for pixels.
+    TitledRunTable(
+        columns=RUNTABLE_COLUMNS,
+        rows=_sample_rows(),
+        title="Run View",
+        margin=12,
+        background="#dfe8f1",
+        title_font_size="18px",
+    ).style("height: 360px")
 
 
 @ui.page("/runtable-empty")
