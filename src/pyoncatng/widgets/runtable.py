@@ -16,11 +16,15 @@ down to read-only browsing, while still letting the user *sort* the rows and
   value of the key column. The ``rows`` passed in are never reordered.
 * **Timestamps in local time** -- a column whose non-blank values are all
   timestamps, such as ``2026-10-18T12:30:47.880349-05:00`` (the ``T``, the
-  colon in the offset, and ``Z`` or an offset are required), shows them as
-  ``2026-10-18 01:30 PM`` in the time zone of the browser. Only the display
-  changes: ``rows``, the row data of the grid, and the selected rows keep the
-  original strings. The column is wide enough to show the whole value. A value that is not a real date is shown as
-  written and sorts last. A value formatter that the caller sets on a column is kept.
+  colon in the offset, and ``Z`` or an offset are required), shows them in the
+  time zone of the browser as ``YYYY-MM-DD hh:mm AM/PM``. A browser in New York
+  shows that example as ``2026-10-18 01:30 PM`` (Eastern daylight time), and a
+  browser in Chicago shows ``2026-10-18 12:30 PM``. Only the display changes:
+  ``rows``, the row data of the grid, and the selected rows keep the original
+  strings. The column is wide enough to show the whole value. A value that is
+  not a real date is shown as written and sorts last. A value formatter that
+  the caller sets on a column is kept, until :meth:`RunTable.set_columns`
+  replaces the column definitions.
 * **No row dragging** -- the user cannot move a row.
 * **Draggable columns** -- columns can be reordered by dragging their headers
   left/right, *except* the key column (``run_number`` by default), which is
