@@ -17,7 +17,7 @@ import numpy
 import pytest
 from nicegui.testing import User
 
-from pyoncatng.widgets.runtable import DEFAULT_COL_DEF, RunTable
+from pyoncatng.widgets.runtable import DEFAULT_COL_DEF, TIMESTAMP_MIN_WIDTH, RunTable
 from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR, TIMESTAMP_COMPARATOR, TIMESTAMP_FORMATTER
 
 # -- unit tests: build_column_defs --------------------------------------------
@@ -206,6 +206,8 @@ def test_a_column_of_timestamps_sorts_by_instant_and_shows_the_local_time() -> N
     assert ":valueFormatter" not in defs[0]
     assert defs[1][":comparator"] == TIMESTAMP_COMPARATOR
     assert defs[1][":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert defs[1]["minWidth"] == TIMESTAMP_MIN_WIDTH
+    assert "minWidth" not in defs[0]
 
 
 @pytest.mark.parametrize(
@@ -223,6 +225,7 @@ def test_any_other_column_has_no_value_formatter(values: list) -> None:
     rows = [{"x": value} for value in values]
     defs = RunTable.build_column_defs(["x"], key_column="x", rows=rows)
     assert ":valueFormatter" not in defs[0]
+    assert "minWidth" not in defs[0]
     assert defs[0][":comparator"] != TIMESTAMP_COMPARATOR
 
 
@@ -309,6 +312,31 @@ async def test_runtable_shows_a_column_of_timestamps_in_local_time(user: User) -
         "2026-01-15T17:00:00Z",
         "2026-07-15T12:00:00-04:00",
     ]
+
+
+def test_the_minimum_width_of_a_column_of_timestamps_is_set_and_removed_with_the_formatter() -> None:
+    column_def = {"field": "when"}
+    timestamps = [{"when": "2026-01-15T17:00:00Z"}]
+    RunTable._classify(column_def, timestamps)
+    assert column_def["minWidth"] == TIMESTAMP_MIN_WIDTH
+    RunTable._classify(column_def, [{"when": "later"}])
+    assert "minWidth" not in column_def
+    assert ":valueFormatter" not in column_def
+
+
+def test_the_minimum_width_that_the_caller_set_is_kept() -> None:
+    timestamps = [{"when": "2026-01-15T17:00:00Z"}]
+    column_def = {"field": "when", "minWidth": 90}
+    RunTable._classify(column_def, timestamps)
+    assert column_def["minWidth"] == 90
+    RunTable._classify(column_def, [{"when": "later"}])
+    assert column_def["minWidth"] == 90
+
+
+def test_a_column_with_a_formatter_of_the_caller_gets_no_minimum_width() -> None:
+    column_def = {"field": "when", ":valueFormatter": "(params) => params.value"}
+    RunTable._classify(column_def, [{"when": "2026-01-15T17:00:00Z"}])
+    assert "minWidth" not in column_def
 
 
 async def test_runtable_set_rows_adds_and_removes_its_value_formatter(user: User) -> None:

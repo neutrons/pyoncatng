@@ -19,8 +19,8 @@ down to read-only browsing, while still letting the user *sort* the rows and
   colon in the offset, and ``Z`` or an offset are required), shows them as
   ``2026-10-18 01:30 PM`` in the time zone of the browser. Only the display
   changes: ``rows``, the row data of the grid, and the selected rows keep the
-  original strings. A value that is not a real date is shown as written and
-  sorts last. A value formatter that the caller sets on a column is kept.
+  original strings. The column is wide enough to show the whole value. A value that is not a real date is shown as
+  written and sorts last. A value formatter that the caller sets on a column is kept.
 * **No row dragging** -- the user cannot move a row.
 * **Draggable columns** -- columns can be reordered by dragging their headers
   left/right, *except* the key column (``run_number`` by default), which is
@@ -58,6 +58,10 @@ DEFAULT_COL_DEF: Dict[str, Any] = {
     "sortingOrder": ["asc", "desc"],
     "resizable": True,
 }
+
+# Narrowest width, in pixels, of a column that shows timestamps. The value ``2026-10-18 01:30 PM`` takes about 134 px
+# in the 14 px font of the grid, and the padding of a cell adds 30 px, so this width leaves room for another font.
+TIMESTAMP_MIN_WIDTH = 180
 
 # Default PV pinned to the leftmost, non-draggable column.
 DEFAULT_KEY_COLUMN = "run_number"
@@ -102,19 +106,25 @@ class RunTable(ui.aggrid):
         The values of ``rows`` for the field decide: numbers sort by value, timestamps sort by instant and are shown in
         local time, and every other column sorts as text. The value formatter of the timestamps is added only when the
         definition has none, and is removed only when it is the one that this method added, so a formatter that the
-        caller set is never replaced or removed.
+        caller set is never replaced or removed. The minimum width :data:`TIMESTAMP_MIN_WIDTH` goes with the formatter
+        that this method added: it is set only then, never replaces a ``minWidth`` of the caller, and is removed with
+        the formatter.
         """
         values = [row.get(column_def["field"]) for row in rows]
         if is_number_column(values):
             column_def[":comparator"] = NUMBER_COMPARATOR
         elif is_timestamp_column(values):
             column_def[":comparator"] = TIMESTAMP_COMPARATOR
-            column_def.setdefault(":valueFormatter", TIMESTAMP_FORMATTER)
+            if ":valueFormatter" not in column_def:
+                column_def[":valueFormatter"] = TIMESTAMP_FORMATTER
+                column_def.setdefault("minWidth", TIMESTAMP_MIN_WIDTH)
             return
         else:
             column_def[":comparator"] = TEXT_COMPARATOR
         if column_def.get(":valueFormatter") == TIMESTAMP_FORMATTER:
             del column_def[":valueFormatter"]
+            if column_def.get("minWidth") == TIMESTAMP_MIN_WIDTH:
+                del column_def["minWidth"]
 
     @staticmethod
     def build_column_defs(
