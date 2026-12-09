@@ -79,6 +79,14 @@ leftmost column in descending order, and loading new rows clears any sort that y
 chose. A column whose cells hold lists or other nested values is not meant for
 sorting, and its order is not specified.
 
+A column whose values are all dates and times with a time zone, such as
+`2026-10-18T12:30:47.880349-05:00`, shows them as `2026-10-18 01:30 PM` in the
+time zone of your browser, without the seconds, and sorts them by time. A value
+that is not a real date, such as `2026-02-30T10:00:00Z`, is shown as written and
+comes last, like an empty cell. A column with any other value, or with dates and
+times without a time zone, is shown and sorted as text. Viewers in different time
+zones see different times for the same run.
+
 Columns can be reordered by dragging their headers, except the leftmost column
 (the run number, by default), which stays in place. Cells cannot be edited, and
 rows cannot be dragged.
@@ -97,7 +105,12 @@ displayed rows, clears the selection and any sort that the user chose, and shows
 the rows by decreasing value of `key_column`; the rows that you pass are never
 reordered. A value counts as a number when it is a number other than a `bool`,
 including NumPy numbers and `Decimal`, and as empty when it is `None`, `NaN`, an
-infinite value, or text with only whitespace.
+infinite value, or text with only whitespace. A value counts as a date and time
+when it has the form `YYYY-MM-DDTHH:mm[:ss[.fraction]]` followed by `Z` or an
+offset such as `-05:00`; the `T` and the colon in the offset are required. Only
+the display changes: `rows`, the rows of the grid, and the selected rows keep
+the strings that you passed. A `:valueFormatter` that you set on a column
+definition takes precedence over the one that the table adds.
 
 React to the selection by registering a callback with `on_selection_change` and
 reading the selected rows with the inherited async `get_selected_rows` (see the
