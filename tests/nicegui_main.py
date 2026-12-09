@@ -103,6 +103,19 @@ def runtable_empty_page() -> None:
     RunTable(columns=RUNTABLE_COLUMNS)
 
 
+# Start times that carry an offset: the grid shows them in the local time of the browser.
+TIMESTAMP_ROWS = [
+    {"run_number": 3, "start_time": "2026-10-18T12:30:47.880349123-05:00"},
+    {"run_number": 2, "start_time": "2026-01-15T17:00:00Z"},
+    {"run_number": 1, "start_time": "2026-07-15T12:00:00-04:00"},
+]
+
+
+@ui.page("/runtable-timestamps")
+def runtable_timestamps_page() -> None:
+    RunTable(columns=["run_number", "start_time"], rows=TIMESTAMP_ROWS)
+
+
 @ui.page("/runtable-keylast")
 def runtable_keylast_page() -> None:
     # run_number listed last on purpose: the widget must still put it first.

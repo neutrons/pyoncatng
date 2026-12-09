@@ -11,6 +11,9 @@ can try the widget's interactions:
 * ...except **run_number**, which is locked to the leftmost position.
 * **Click a header** to sort the rows ascending, and click it again for descending.
   The table opens sorted by **run_number**, descending.
+* **Start times** -- the **start_time** values are ISO 8601 strings with a UTC offset,
+  some before and some after a daylight saving change. The table shows them as
+  ``YYYY-MM-DD hh:mm AM/PM`` in the time zone of your browser, and sorts them by time.
 * **Cells are read-only** -- double-clicking a cell will not edit it.
 * **Rows cannot be dragged.**
 
@@ -47,6 +50,18 @@ _TITLES = [
 _DURATIONS = [5400, 5400, 6300, 4500, 2700, 5400, 5400, 6300, 5400, 3600, 5400, 7200]
 
 
+def _start_time(i: int) -> str:
+    """Return the start time of run ``i`` as ONCat writes it: ISO 8601 with a UTC offset.
+
+    The first half of the runs start before the daylight saving change of the United States in 2026 (UTC-05:00), and
+    the others after it (UTC-04:00). One run has a fraction of nine digits, as ONCat returns.
+    """
+    fraction = ".880349123" if i == 3 else ""
+    if i < 6:
+        return f"2026-03-07T{7 + i:02d}:00:00{fraction}-05:00"
+    return f"2026-03-09T{7 + i:02d}:00:00{fraction}-04:00"
+
+
 def _sample_rows() -> list[dict]:
     """Build sample run rows keyed by the RunTable columns."""
     rows = []
@@ -55,7 +70,7 @@ def _sample_rows() -> list[dict]:
             {
                 "run_number": 47775 + i,
                 "run_title": title,
-                "start_time": f"2023-01-01 {7 + i:02d}:00",
+                "start_time": _start_time(i),
                 "duration": duration,
                 "counts": duration * 100,
                 "LambdaRequest": round(3.0 + 0.1 * i, 1),
@@ -73,7 +88,8 @@ def index() -> None:
             "**Click** a row to select it, **Ctrl/Cmd + click** to toggle rows, and "
             "**Shift + click** to select a range. Drag column headers to reorder them "
             "&mdash; but **run_number** stays leftmost. Click a header to sort a "
-            "column, ascending and then descending. Cells are read-only, and rows cannot be dragged."
+            "column, ascending and then descending. The start times appear in your local time. "
+            "Cells are read-only, and rows cannot be dragged."
         )
         table = RunTable(columns=COLUMNS, rows=_sample_rows()).style("height: 460px")
 

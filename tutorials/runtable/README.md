@@ -36,8 +36,12 @@ Then open the printed URL (default <http://127.0.0.1:8080>).
    other column can be dragged ahead of it and it cannot itself be moved.
 4. **Sort by a column** — click a column header to sort ascending, and click it
    again for descending. The table opens sorted by `run_number`, descending.
-5. **Cells are read-only** — double-clicking a cell will not edit its value.
-6. **Rows cannot be dragged.**
+5. **Read the start times** — the `start_time` values are ISO 8601 strings with
+   a UTC offset, some before and some after a daylight saving change. The table
+   shows them as `YYYY-MM-DD hh:mm AM/PM` in the time zone of your browser, and
+   sorts them by time.
+6. **Cells are read-only** — double-clicking a cell will not edit its value.
+7. **Rows cannot be dragged.**
 
 ## Notes
 
