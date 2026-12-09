@@ -109,7 +109,8 @@ class RunTable(ui.aggrid):
 
         The values of ``rows`` for the field decide: numbers sort by value, timestamps sort by instant and are shown in
         local time, and every other column sorts as text. The value formatter of the timestamps is added only when the
-        definition has none, and is removed only when it is the one that this method added, so a formatter that the
+        definition has none, under either ``valueFormatter`` or ``:valueFormatter`` (NiceGUI turns the second into the
+        first, replacing it), and is removed only when it is the one that this method added, so a formatter that the
         caller set is never replaced or removed. The minimum width :data:`TIMESTAMP_MIN_WIDTH` goes with the formatter
         that this method added: it is set only then, never replaces a ``minWidth`` of the caller, and is removed with
         the formatter.
@@ -119,7 +120,7 @@ class RunTable(ui.aggrid):
             column_def[":comparator"] = NUMBER_COMPARATOR
         elif is_timestamp_column(values):
             column_def[":comparator"] = TIMESTAMP_COMPARATOR
-            if ":valueFormatter" not in column_def:
+            if ":valueFormatter" not in column_def and "valueFormatter" not in column_def:
                 column_def[":valueFormatter"] = TIMESTAMP_FORMATTER
                 column_def.setdefault("minWidth", TIMESTAMP_MIN_WIDTH)
             return

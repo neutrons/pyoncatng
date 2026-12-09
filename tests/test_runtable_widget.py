@@ -339,6 +339,14 @@ def test_a_column_with_a_formatter_of_the_caller_gets_no_minimum_width() -> None
     assert "minWidth" not in column_def
 
 
+@pytest.mark.parametrize("key", ["valueFormatter", ":valueFormatter"])
+def test_a_formatter_that_the_caller_set_under_either_key_is_not_replaced(key: str) -> None:
+    # NiceGUI turns the key ":valueFormatter" into "valueFormatter", replacing any plain "valueFormatter" of the column.
+    column_def = {"field": "when", key: "(params) => params.value"}
+    RunTable._classify(column_def, [{"when": "2026-01-15T17:00:00Z"}])
+    assert column_def == {"field": "when", key: "(params) => params.value", ":comparator": TIMESTAMP_COMPARATOR}
+
+
 async def test_runtable_set_rows_adds_and_removes_its_value_formatter(user: User) -> None:
     await user.open("/runtable-timestamps")
     grid = next(iter(user.find(RunTable).elements))

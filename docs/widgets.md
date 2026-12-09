@@ -80,14 +80,16 @@ in descending order, and loading new rows clears any sort that you chose. A
 column whose cells hold lists or other nested values is not meant for sorting,
 and its order is not specified.
 
-A column whose values are all dates and times with a time zone, such as
+A column whose non-empty values are all dates and times with a time zone, such as
 `2026-10-18T12:30:47.880349-05:00`, shows them in the time zone of your browser,
 without the seconds, and sorts them by time. A browser in New York shows that
 example as `2026-10-18 01:30 PM` (Eastern daylight time), and a browser in Chicago
 shows it as `2026-10-18 12:30 PM`. The column is wide enough to show the whole
-value. A value that is not a real date, such as `2026-02-30T10:00:00Z`, is shown as written and
-comes last, like an empty cell. A column with any other value, or with dates and
-times without a time zone, is shown and sorted as text. Viewers in different time
+value. Empty cells are ignored when the table decides how to show the column, and
+come last when sorting. A value that is not a real date, such as
+`2026-02-30T10:00:00Z`, is shown as written and comes last, like an empty cell. A
+column with any other non-empty value, or with dates and times without a time zone,
+is shown and sorted as text. Viewers in different time
 zones see different times for the same run.
 
 Columns can be reordered by dragging their headers, except the leftmost column
@@ -112,8 +114,8 @@ infinite value, or text with only whitespace. A value counts as a date and time
 when it has the form `YYYY-MM-DDTHH:mm[:ss[.fraction]]` followed by `Z` or an
 offset such as `-05:00`; the `T` and the colon in the offset are required. Only
 the display changes: `rows`, the rows of the grid, and the selected rows keep
-the strings that you passed. A `:valueFormatter` that you set on a column
-definition takes precedence over the one that the table adds, and the table then
+the strings that you passed. A `valueFormatter` or `:valueFormatter` that you set
+on a column definition takes precedence over the one that the table adds, and the table then
 leaves the `minWidth` of the column alone too, until `set_columns` replaces the
 column definitions and drops the formatter. Otherwise the table sets `minWidth`
 of a column of timestamps to 180 pixels, unless the definition already has one.
