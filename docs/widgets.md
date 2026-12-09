@@ -115,9 +115,10 @@ when it has the form `YYYY-MM-DDTHH:mm[:ss[.fraction]]` followed by `Z` or an
 offset such as `-05:00`; the `T` and the colon in the offset are required. Only
 the display changes: `rows`, the rows of the grid, and the selected rows keep
 the strings that you passed. A `valueFormatter` or `:valueFormatter` that you set
-on a column definition takes precedence over the one that the table adds, and the table then
-leaves the `minWidth` of the column alone too, until `set_columns` replaces the
-column definitions and drops the formatter. Otherwise the table sets `minWidth`
+on a column definition takes precedence over the one that the table adds, and the
+table then leaves the `minWidth` of the column alone too, until `set_columns`
+replaces the column definitions and drops the formatter. On an existing table, a
+plain `valueFormatter` that you set takes effect when `set_rows` runs next. Otherwise the table sets `minWidth`
 of a column of timestamps to 180 pixels, unless the definition already has one.
 
 React to the selection by registering a callback with `on_selection_change` and

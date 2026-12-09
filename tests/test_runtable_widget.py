@@ -358,6 +358,32 @@ async def test_runtable_set_rows_adds_and_removes_its_value_formatter(user: User
     assert _column(grid, "start_time")[":comparator"] == TIMESTAMP_COMPARATOR
 
 
+def test_a_plain_formatter_that_the_caller_sets_on_a_formatted_column_replaces_the_one_of_the_table() -> None:
+    timestamps = [{"when": "2026-01-15T17:00:00Z"}]
+    column_def: dict = {"field": "when"}
+    RunTable._classify(column_def, timestamps)
+    assert column_def[":valueFormatter"] == TIMESTAMP_FORMATTER
+    column_def["valueFormatter"] = "(params) => params.value"
+    RunTable._classify(column_def, timestamps)
+    # NiceGUI would replace the plain key with the colon key, so the table removes its own and its width.
+    assert column_def == {
+        "field": "when",
+        "valueFormatter": "(params) => params.value",
+        ":comparator": TIMESTAMP_COMPARATOR,
+    }
+
+
+async def test_runtable_set_rows_takes_the_plain_value_formatter_that_the_caller_set(user: User) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    assert _column(grid, "start_time")[":valueFormatter"] == TIMESTAMP_FORMATTER
+    _column(grid, "start_time")["valueFormatter"] = "(params) => params.value.toUpperCase()"
+    grid.set_rows([{"run_number": 1, "start_time": "2026-01-15T17:00:00Z"}])
+    assert ":valueFormatter" not in _column(grid, "start_time")
+    assert _column(grid, "start_time")["valueFormatter"] == "(params) => params.value.toUpperCase()"
+    assert _column(grid, "start_time")[":comparator"] == TIMESTAMP_COMPARATOR
+
+
 @pytest.mark.parametrize(
     ("start_time", "comparator"),
     [("2026-01-15T17:00:00Z", TIMESTAMP_COMPARATOR), ("2026-01-15 17:00", TEXT_COMPARATOR)],

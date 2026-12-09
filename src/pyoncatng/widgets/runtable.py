@@ -24,7 +24,9 @@ down to read-only browsing, while still letting the user *sort* the rows and
   strings. The column is wide enough to show the whole value. A value that is
   not a real date is shown as written and sorts last. A value formatter that
   the caller sets on a column is kept, until :meth:`RunTable.set_columns`
-  replaces the column definitions.
+  replaces the column definitions. A plain ``valueFormatter`` that the caller
+  sets on the column definition of an existing table takes effect when
+  :meth:`RunTable.set_rows` runs next.
 * **No row dragging** -- the user cannot move a row.
 * **Draggable columns** -- columns can be reordered by dragging their headers
   left/right, *except* the key column (``run_number`` by default), which is
@@ -111,21 +113,27 @@ class RunTable(ui.aggrid):
         local time, and every other column sorts as text. The value formatter of the timestamps is added only when the
         definition has none, under either ``valueFormatter`` or ``:valueFormatter`` (NiceGUI turns the second into the
         first, replacing it), and is removed only when it is the one that this method added, so a formatter that the
-        caller set is never replaced or removed. The minimum width :data:`TIMESTAMP_MIN_WIDTH` goes with the formatter
+        caller set is never replaced or removed. A plain ``valueFormatter`` that the caller sets on a column that
+        already has the formatter of this method wins: this method removes its own ``:valueFormatter``, because NiceGUI
+        would replace the plain one with it. The minimum width :data:`TIMESTAMP_MIN_WIDTH` goes with the formatter
         that this method added: it is set only then, never replaces a ``minWidth`` of the caller, and is removed with
         the formatter.
         """
         values = [row.get(column_def["field"]) for row in rows]
+        timestamps = False
         if is_number_column(values):
             column_def[":comparator"] = NUMBER_COMPARATOR
         elif is_timestamp_column(values):
             column_def[":comparator"] = TIMESTAMP_COMPARATOR
-            if ":valueFormatter" not in column_def and "valueFormatter" not in column_def:
+            timestamps = True
+        else:
+            column_def[":comparator"] = TEXT_COMPARATOR
+        if timestamps and "valueFormatter" not in column_def:
+            if ":valueFormatter" not in column_def:
                 column_def[":valueFormatter"] = TIMESTAMP_FORMATTER
                 column_def.setdefault("minWidth", TIMESTAMP_MIN_WIDTH)
             return
-        else:
-            column_def[":comparator"] = TEXT_COMPARATOR
+        # The column is not shown with the formatter of this method: remove it, and its width, if it is there.
         if column_def.get(":valueFormatter") == TIMESTAMP_FORMATTER:
             del column_def[":valueFormatter"]
             if column_def.get("minWidth") == TIMESTAMP_MIN_WIDTH:
