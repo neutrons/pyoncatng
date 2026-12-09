@@ -18,7 +18,7 @@ import pytest
 from nicegui.testing import User
 
 from pyoncatng.widgets.runtable import DEFAULT_COL_DEF, RunTable
-from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR
+from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR, TIMESTAMP_COMPARATOR, TIMESTAMP_FORMATTER
 
 # -- unit tests: build_column_defs --------------------------------------------
 
@@ -196,6 +196,49 @@ def test_row_without_the_column_counts_as_blank() -> None:
     assert [d[":comparator"] for d in defs] == [NUMBER_COMPARATOR, NUMBER_COMPARATOR]
 
 
+TIMESTAMPS = ["2026-01-15T17:00:00Z", "2026-07-15T12:00:00-04:00", None]
+
+
+def test_a_column_of_timestamps_sorts_by_instant_and_shows_the_local_time() -> None:
+    rows = [{"run_number": index, "start_time": value} for index, value in enumerate(TIMESTAMPS)]
+    defs = RunTable.build_column_defs(["run_number", "start_time"], rows=rows)
+    assert defs[0][":comparator"] == NUMBER_COMPARATOR
+    assert ":valueFormatter" not in defs[0]
+    assert defs[1][":comparator"] == TIMESTAMP_COMPARATOR
+    assert defs[1][":valueFormatter"] == TIMESTAMP_FORMATTER
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [1, 2],
+        ["a", "b"],
+        ["2026-01-15T17:00:00Z", "2026-01-15 17:00"],
+        ["2026-01-15T17:00:00"],
+        [None, ""],
+        [],
+    ],
+)
+def test_any_other_column_has_no_value_formatter(values: list) -> None:
+    rows = [{"x": value} for value in values]
+    defs = RunTable.build_column_defs(["x"], key_column="x", rows=rows)
+    assert ":valueFormatter" not in defs[0]
+    assert defs[0][":comparator"] != TIMESTAMP_COMPARATOR
+
+
+def test_the_key_column_can_hold_timestamps_and_stays_sorted_in_descending_order() -> None:
+    rows = [{"when": value} for value in TIMESTAMPS]
+    defs = RunTable.build_column_defs(["when"], key_column="when", rows=rows)
+    assert defs[0][":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert defs[0]["sort"] == "desc"
+    assert defs[0]["lockPosition"] == "left"
+
+
+def test_options_keep_the_timestamps_as_the_strings_that_were_given() -> None:
+    rows = [{"run_number": index, "start_time": value} for index, value in enumerate(TIMESTAMPS)]
+    assert RunTable.build_options(["run_number", "start_time"], rows)["rowData"] == rows
+
+
 # -- widget tests: live element via the user simulation -----------------------
 
 
@@ -248,6 +291,78 @@ async def test_runtable_set_rows_classifies_the_columns_again(user: User) -> Non
     grid.set_rows([{"run_number": "9"}, {"run_number": "10"}])
     assert grid.options["columnDefs"][0][":comparator"] == TEXT_COMPARATOR
     assert grid.options["columnDefs"][0]["sort"] == "desc"
+
+
+def _column(grid: RunTable, field: str) -> dict:
+    return next(definition for definition in grid.options["columnDefs"] if definition["field"] == field)
+
+
+async def test_runtable_shows_a_column_of_timestamps_in_local_time(user: User) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    assert _column(grid, "start_time")[":comparator"] == TIMESTAMP_COMPARATOR
+    assert _column(grid, "start_time")[":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert ":valueFormatter" not in _column(grid, "run_number")
+    # The row values stay as the strings that were given.
+    assert [row["start_time"] for row in grid.options["rowData"]] == [
+        "2026-10-18T12:30:47.880349123-05:00",
+        "2026-01-15T17:00:00Z",
+        "2026-07-15T12:00:00-04:00",
+    ]
+
+
+async def test_runtable_set_rows_adds_and_removes_its_value_formatter(user: User) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    grid.set_rows([{"run_number": 2, "start_time": "2026-01-15 17:00"}, {"run_number": 1, "start_time": "later"}])
+    assert ":valueFormatter" not in _column(grid, "start_time")
+    assert _column(grid, "start_time")[":comparator"] == TEXT_COMPARATOR
+    grid.set_rows([{"run_number": 1, "start_time": "2026-01-15T17:00:00Z"}])
+    assert _column(grid, "start_time")[":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert _column(grid, "start_time")[":comparator"] == TIMESTAMP_COMPARATOR
+
+
+@pytest.mark.parametrize(
+    ("start_time", "comparator"),
+    [("2026-01-15T17:00:00Z", TIMESTAMP_COMPARATOR), ("2026-01-15 17:00", TEXT_COMPARATOR)],
+)
+async def test_runtable_set_rows_keeps_the_value_formatter_that_the_caller_set(
+    user: User, start_time: str, comparator: str
+) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    own_formatter = "(params) => params.value.toUpperCase()"
+    _column(grid, "start_time")[":valueFormatter"] = own_formatter
+    grid.set_rows([{"run_number": 1, "start_time": start_time}])
+    assert _column(grid, "start_time")[":valueFormatter"] == own_formatter
+    assert _column(grid, "start_time")[":comparator"] == comparator
+
+
+async def test_runtable_set_columns_classifies_the_columns_again_on_the_kept_rows(user: User) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    _column(grid, "start_time")[":valueFormatter"] = "(params) => params.value"
+    grid.set_columns(["start_time", "run_number"])
+    assert _column(grid, "start_time")[":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert _column(grid, "start_time")[":comparator"] == TIMESTAMP_COMPARATOR
+
+
+async def test_runtable_selected_rows_keep_the_timestamps_as_the_strings_that_were_given(
+    user: User, monkeypatch
+) -> None:
+    await user.open("/runtable-timestamps")
+    grid = next(iter(user.find(RunTable).elements))
+    rows = [dict(row) for row in grid.options["rowData"]]
+
+    async def fake_run_grid_method(name: str):
+        assert name == "getSelectedRows"
+        return rows[:2]
+
+    monkeypatch.setattr(grid, "run_grid_method", fake_run_grid_method)
+    assert [row["start_time"] for row in await grid.get_selected_rows()] == [
+        "2026-10-18T12:30:47.880349123-05:00",
+        "2026-01-15T17:00:00Z",
+    ]
 
 
 async def test_runtable_set_rows_keeps_the_properties_added_to_the_column_definitions(user: User) -> None:

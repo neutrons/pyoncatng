@@ -20,6 +20,7 @@ from pyoncatng.widgets.iptsrungroupfrozentable import IPTSRunGroupFrozenTable, _
 from pyoncatng.widgets.iptstable import DEFAULT_PROCESSING_VARIABLES, IPTSTable
 from pyoncatng.widgets.rungroupfrozentable import GROUP_INDEX_KEY, RunGroupFrozenTable
 from pyoncatng.widgets.runtable import RunTable
+from pyoncatng.widgets.sorting import TIMESTAMP_COMPARATOR, TIMESTAMP_FORMATTER
 
 TITLE = ("Title", "datafiles.raw.metadata.entry.title")
 START = ("Start Time", "datafiles.raw.metadata.entry.start_time")
@@ -362,6 +363,30 @@ async def _next(queue: asyncio.Queue):
     """Return the next item that an async callback put on ``queue``, which the event loop runs as a task."""
     async with asyncio.timeout(2):
         return await queue.get()
+
+
+async def test_the_run_view_shows_the_start_times_in_local_time(user: User, monkeypatch) -> None:
+    await user.open("/iptsrungroupfrozentable")
+    widget = _widget(user)
+    _model_grid_selection(monkeypatch)
+    seen: asyncio.Queue = asyncio.Queue()
+
+    async def on_change(event: GenericEventArguments) -> None:
+        await seen.put(event)
+
+    widget.on_selection_change(on_change)
+    runs = [{**run, START[1]: f"2026-01-15T1{index}:00:00-05:00"} for index, run in enumerate(RUNS)]
+    await _load(widget, runs)
+    await _next(seen)
+
+    _select(user, [0])
+    await _next(seen)
+
+    start_time = next(
+        definition for definition in _inner(user)._runview.options["columnDefs"] if definition["field"] == "Start Time"
+    )
+    assert start_time[":valueFormatter"] == TIMESTAMP_FORMATTER
+    assert start_time[":comparator"] == TIMESTAMP_COMPARATOR
 
 
 async def test_loading_another_ipts_clears_the_selection(user: User, monkeypatch) -> None:

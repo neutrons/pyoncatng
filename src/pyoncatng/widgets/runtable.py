@@ -8,11 +8,19 @@ down to read-only browsing, while still letting the user *sort* the rows and
 * **Read-only cells** -- no inline editing, so the user cannot change a value.
 * **Sortable columns** -- a click on a header sorts the rows in ascending order
   and a second click in descending order. One column sorts at a time. A column
-  sorts by numeric value when every non-blank value in it is a number, and as
-  text otherwise. Blank cells (``None``, ``NaN``, infinite values, and text with
+  sorts by numeric value when every non-blank value in it is a number, by
+  instant when every non-blank value is a timestamp, and as text otherwise.
+  Blank cells (``None``, ``NaN``, infinite values, and text with
   only whitespace) come last in both directions. A new table, and a table that
   gets new rows with :meth:`RunTable.set_rows`, shows the rows by decreasing
   value of the key column. The ``rows`` passed in are never reordered.
+* **Timestamps in local time** -- a column whose non-blank values are all
+  timestamps, such as ``2026-10-18T12:30:47.880349-05:00`` (the ``T``, the
+  colon in the offset, and ``Z`` or an offset are required), shows them as
+  ``2026-10-18 01:30 PM`` in the time zone of the browser. Only the display
+  changes: ``rows``, the row data of the grid, and the selected rows keep the
+  original strings. A value that is not a real date is shown as written and
+  sorts last. A value formatter that the caller sets on a column is kept.
 * **No row dragging** -- the user cannot move a row.
 * **Draggable columns** -- columns can be reordered by dragging their headers
   left/right, *except* the key column (``run_number`` by default), which is
@@ -33,7 +41,14 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from nicegui import ui
 
-from pyoncatng.widgets.sorting import NUMBER_COMPARATOR, TEXT_COMPARATOR, is_number_column
+from pyoncatng.widgets.sorting import (
+    NUMBER_COMPARATOR,
+    TEXT_COMPARATOR,
+    TIMESTAMP_COMPARATOR,
+    TIMESTAMP_FORMATTER,
+    is_number_column,
+    is_timestamp_column,
+)
 
 # Applied to every column. Cells are read-only, so the user cannot change a value, but a header click sorts the rows:
 # first ascending, then descending. Columns stay resizable and (by default) movable.
@@ -81,9 +96,25 @@ class RunTable(ui.aggrid):
     # -- option construction (pure; unit-testable without a UI context) -----
 
     @staticmethod
-    def _comparator_for(field: str, rows: Sequence[Row]) -> str:
-        """Return the comparator source for ``field``: numeric if every non-blank value of ``rows`` is a number."""
-        return NUMBER_COMPARATOR if is_number_column(row.get(field) for row in rows) else TEXT_COMPARATOR
+    def _classify(column_def: Dict[str, Any], rows: Sequence[Row]) -> None:
+        """Set the comparator of a column definition, and its value formatter if the column holds timestamps.
+
+        The values of ``rows`` for the field decide: numbers sort by value, timestamps sort by instant and are shown in
+        local time, and every other column sorts as text. The value formatter of the timestamps is added only when the
+        definition has none, and is removed only when it is the one that this method added, so a formatter that the
+        caller set is never replaced or removed.
+        """
+        values = [row.get(column_def["field"]) for row in rows]
+        if is_number_column(values):
+            column_def[":comparator"] = NUMBER_COMPARATOR
+        elif is_timestamp_column(values):
+            column_def[":comparator"] = TIMESTAMP_COMPARATOR
+            column_def.setdefault(":valueFormatter", TIMESTAMP_FORMATTER)
+            return
+        else:
+            column_def[":comparator"] = TEXT_COMPARATOR
+        if column_def.get(":valueFormatter") == TIMESTAMP_FORMATTER:
+            del column_def[":valueFormatter"]
 
     @staticmethod
     def build_column_defs(
@@ -99,10 +130,12 @@ class RunTable(ui.aggrid):
         value when the grid is created. The remaining columns keep the order
         given in ``columns`` and stay draggable.
 
-        Each column gets the comparator for numbers or the one for text, chosen
-        from the values that ``rows`` holds for it (see
-        :func:`~pyoncatng.widgets.sorting.is_number_column`). Without ``rows``,
-        every column sorts as text.
+        Each column gets the comparator for numbers, for timestamps, or for text,
+        chosen from the values that ``rows`` holds for it (see
+        :func:`~pyoncatng.widgets.sorting.is_number_column` and
+        :func:`~pyoncatng.widgets.sorting.is_timestamp_column`). A column of
+        timestamps also gets the value formatter that shows them in local time.
+        Without ``rows``, every column sorts as text.
 
         Raises
         ------
@@ -117,9 +150,6 @@ class RunTable(ui.aggrid):
             # Duplicate fields would bind several columns to the same value.
             raise ValueError(f"columns must be unique, got: {columns}.")
 
-        def comparator(field: str) -> str:
-            return RunTable._comparator_for(field, rows)
-
         # Key column first and locked left, regardless of its slot in `columns`, and sorted by decreasing value.
         defs: List[Dict[str, Any]] = [
             {
@@ -128,15 +158,12 @@ class RunTable(ui.aggrid):
                 "lockPosition": "left",
                 "suppressMovable": True,
                 "sort": "desc",
-                ":comparator": comparator(key_column),
             }
         ]
         # Remaining columns in their given order; movable, read-only by default.
-        defs.extend(
-            {"field": field, "headerName": field, ":comparator": comparator(field)}
-            for field in columns
-            if field != key_column
-        )
+        defs.extend({"field": field, "headerName": field} for field in columns if field != key_column)
+        for column_def in defs:
+            RunTable._classify(column_def, rows)
         return defs
 
     @classmethod
@@ -188,17 +215,19 @@ class RunTable(ui.aggrid):
         """Replace the displayed rows and refresh the grid.
 
         The grid is rebuilt, so the selection and any sort chosen by the user are cleared, and the rows appear by
-        decreasing value of the key column. The columns are classified again, as numbers or as text, from the new rows.
-        Other properties of the column definitions, such as ones that the caller added, are kept.
+        decreasing value of the key column. The columns are classified again, as numbers, timestamps or text, from the
+        new rows. Other properties of the column definitions, such as ones that the caller added, are kept, including a
+        value formatter that the caller set.
         The order of ``rows`` is not changed.
         """
         row_data = [dict(row) for row in rows]
-        # Only the sorting entries change, so properties that the caller added to a column definition survive.
+        # Only the sorting and the timestamp formatter of RunTable change, so the properties that the caller added to a
+        # column definition survive.
         for column_def in self.options["columnDefs"]:
             field = column_def.get("field")
             if field is None:
                 continue
-            column_def[":comparator"] = self._comparator_for(field, row_data)
+            self._classify(column_def, row_data)
             if field == self._key_column:
                 column_def["sort"] = "desc"
         self.options["rowData"] = row_data
@@ -209,7 +238,7 @@ class RunTable(ui.aggrid):
 
         The rows are kept. The grid is rebuilt, so the selection and any sort chosen by the user are cleared. The key
         column stays first, locked to the left, and sorted by decreasing value, and the other columns follow in the
-        order given. Each column is classified again, as numbers or as text, from the
+        order given. Each column is classified again, as numbers, timestamps or text, from the
         rows. Properties that the caller added to the previous column definitions are not kept.
 
         Raises
